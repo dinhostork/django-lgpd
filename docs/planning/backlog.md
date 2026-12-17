@@ -11,8 +11,8 @@ One story point is about one hour of focused work, with tests and documentation 
 | Milestone | Weekends | Capacity | Planned |
 |---|---|---|---|
 | 0.1 | 6 | 48 to 60 | 54 |
-| 0.2 | 3 | 24 to 30 | 29 |
-| 0.3 | 3 | 24 to 30 | 28 |
+| 0.2 | 3 | 24 to 30 | 30 |
+| 0.3 | 3 | 24 to 30 | 29 |
 | 0.4 | 3 | 24 to 30 | 27 |
 | 1.0 | 2 | 16 to 20 | 18 |
 
@@ -28,7 +28,7 @@ The full scope first planned for 0.1 adds up to 69 points and does not fit. Thes
 | SUB-4 Overdue command and signal | 2 | 0.2 | 0.1 already has `overdue()` and the admin filter |
 | ADM-2 Consent and audit history in the admin | 2 | 0.2 | The data is recorded from 0.1 on and can be read through the API |
 | ERA-6 Anonymisation of selected data | 2 | 0.3 | Belongs with blocking, which is in the same item of art. 18 |
-| DOC-3 Admin GIF | 1 | 0.2 | Presentation only |
+| DOC-3 Admin GIF | 1 | 0.3 | Presentation only |
 
 If the weekends turn out to have 8 hours, cut 6 more points, in this order: ERA-2 (2), CON-2 (1), ADM-1 (3). That leaves 48.
 
@@ -61,6 +61,7 @@ Checked on 2026-12-17 against the sources at the end of this section.
 | Security measures | Art. 46 | Audit trail. The rest is up to the project | 0.1, 0.2 |
 | Full electronic copy when processing is based on consent or a contract | Art. 19, § 3 | JSON export | 0.2 |
 | Portability to another supplier | Art. 18, V | JSON export, until the ANPD defines a format | 0.2 |
+| Data of children and adolescents handled in their best interest | Art. 14, caput; Res. 2/2022, art. 4, II, d | Mark on the model, and checks. Whether it covers adolescents is open (#57) | 0.2 |
 | Consent for children given by a parent or legal guardian, with reasonable verification | Art. 14, §§ 1 and 5 | `granted_by` and evidence | 0.2 |
 | Record of processing operations, kept by controller and operator | Art. 37; Res. 2/2022, art. 9 | `lgpd_ropa` command | 0.3 |
 | Correction | Art. 18, III | `RequestKind.CORRECTION` | 0.3 |
@@ -243,6 +244,16 @@ As a developer integrating django-lgpd, I want purposes, requests and consent se
 * Given a project with a single controller, when I upgrade, then I do not have to change any code.
 
 Split this story before starting it.
+
+### REG-11 Mark models that hold data of children
+0.2 · 2 points · should · Art. 14, caput and § 1; Res. 2/2022, art. 4, II, d · ADR 0002
+
+As a DPO, I want to mark the models that hold data of children, so that the rules of art. 14 are not missed.
+
+* Given a `PersonalData` declaration, or a `personal_data.register()` call, when I mark the model as holding data of children, then the registry exposes the mark.
+* Given a marked model and a purpose that uses its fields but is not marked for children, when I run the check, then a warning names the model and the purpose.
+* Given `SMALL_AGENT = True` and a marked model, when I run the check, then `lgpd.W002` is reported even if no field is sensitive.
+* Given a model without the mark, when I run the check, then nothing changes.
 
 ## Epic: Consent
 
@@ -588,7 +599,7 @@ As a developer integrating django-lgpd, I want a documentation site with an API 
 * Given a broken internal link, when the site is built, then CI fails.
 
 ### DOC-3 Show the admin in the README
-0.2 · 1 point · could
+0.3 · 1 point · could
 
 As a developer integrating django-lgpd, I want to see a request being handled, so that I understand the package before installing it.
 
