@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-17
 decision-makers: dinhostork
 ---
@@ -98,12 +98,16 @@ The law defines what has to be classified. It does not decide where software dec
 * Art. 5, I: "dado pessoal: informação relacionada a pessoa natural identificada ou identificável;"
 * Art. 5, II: "dado pessoal sensível: dado pessoal sobre origem racial ou étnica, convicção religiosa, opinião política, filiação a sindicato ou a organização de caráter religioso, filosófico ou político, dado referente à saúde ou à vida sexual, dado genético ou biométrico, quando vinculado a uma pessoa natural;"
 * Art. 11, § 1: "Aplica-se o disposto neste artigo a qualquer tratamento de dados pessoais que revele dados pessoais sensíveis e que possa causar dano ao titular, ressalvado o disposto em legislação específica."
+* Art. 14, caput: "O tratamento de dados pessoais de crianças e de adolescentes deverá ser realizado em seu melhor interesse, nos termos deste artigo e da legislação pertinente."
+* Art. 14, § 1: "O tratamento de dados pessoais de crianças deverá ser realizado com o consentimento específico e em destaque dado por pelo menos um dos pais ou pelo responsável legal."
 * Art. 19, § 1: "Os dados pessoais serão armazenados em formato que favoreça o exercício do direito de acesso."
 * Art. 37: "O controlador e o operador devem manter registro das operações de tratamento de dados pessoais que realizarem, especialmente quando baseado no legítimo interesse."
 
 Source: [Lei 13.709/2018, compiled text, Planalto](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm), read on 2026-12-17.
 
-## Open questions
+## Answered questions
 
-1. Art. 11, § 1 extends the rules for sensitive data to data that *reveals* sensitive data, for example the name of a special education programme. The package cannot detect this. Is it enough for the documentation to tell developers to wrap such fields in `Sensitive(...)`?
-2. The data of children has no marker in this design. Art. 14 gives it specific rules. Should `PersonalData` have an attribute for models that hold data of children?
+The law does not settle these points. The maintainer chose the defaults below on 2026-12-17. They are technical defaults, not legal advice, and should be reviewed by a lawyer before 1.0.
+
+1. *Art. 11, § 1 extends the rules for sensitive data to data that reveals sensitive data, for example the name of a special education programme. The package cannot detect this. Is documentation enough?* Yes. The documentation tells developers to wrap such fields in `Sensitive(...)`. No check warns about them.
+2. *Art. 14 gives specific rules to the data of children. Should `PersonalData` have an attribute for models that hold it?* Not in 0.1. The marker is left for 0.2, together with consent given by a parent or legal guardian. Until then, the package does not tell the data of children apart.
