@@ -1,0 +1,39 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    labels: ["type:chore"]
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    # Update the exact versions of the dev group, and leave "Django>=5.2" alone.
+    versioning-strategy: increase-if-necessary
+    commit-message:
+      prefix: build
+    labels: ["type:chore"]
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    labels: ["type:chore"]
+    groups:
+      hooks:
+        patterns: ["*"]
+        # django-stubs limits the mypy version, so mypy must not hold the others back.
+        exclude-patterns: ["*mirrors-mypy"]

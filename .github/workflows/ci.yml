@@ -19,10 +19,57 @@ jobs:
       - run: pip install pre-commit
       - run: pre-commit run --all-files --show-diff-on-failure
 
+  test:
+    name: Django ${{ matrix.django }}, Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        django: ["5.2", "6.0", "6.1"]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        # Python versions that a Django series does not support.
+        exclude:
+          - { django: "5.2", python: "3.15" }
+          - { django: "6.0", python: "3.11" }
+          - { django: "6.0", python: "3.15" }
+          - { django: "6.1", python: "3.11" }
+    services:
+      postgres:
+        # The oldest version that every Django series in the matrix supports.
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install --upgrade pip
+      - run: pip install --editable . --group dev "Django~=${{ matrix.django }}.0"
+      - name: Test on SQLite
+        run: pytest --cov
+        env:
+          TEST_DATABASE: sqlite
+      - name: Test on PostgreSQL
+        if: ${{ !cancelled() }}
+        run: pytest --cov
+        env:
+          TEST_DATABASE: postgresql
+
   # Branch protection requires this job. Add new jobs to "needs".
   ci:
     if: always()
-    needs: [lint]
+    needs: [lint, test]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"
