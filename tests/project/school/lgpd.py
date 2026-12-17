@@ -1,4 +1,4 @@
-from django_lgpd import LegalBasis, personal_data, purposes
+from django_lgpd import LegalBasis, SensitiveBasis, personal_data, purposes
 from school import anonymizers
 
 personal_data.register(
@@ -46,5 +46,6 @@ purposes.register(
     "special-education",
     name="Special education support",
     basis=LegalBasis.LEGAL_OBLIGATION,
+    sensitive_basis=SensitiveBasis.LEGAL_OBLIGATION,
     fields=["school.Student.disability"],
 )

@@ -40,3 +40,23 @@ def test_setting_must_be_a_dictionary(settings: Settings, value: object) -> None
 
     with pytest.raises(ImproperlyConfigured, match="must be a dictionary"):
         conf.get_config()
+
+
+def test_small_agent_is_off_by_default() -> None:
+    assert conf.is_small_agent() is False
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_small_agent(settings: Settings, value: bool) -> None:
+    settings.LGPD = {"SMALL_AGENT": value}
+    assert conf.is_small_agent() is value
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_small_agent_must_be_a_boolean(settings: Settings, value: object) -> None:
+    settings.LGPD = {"SMALL_AGENT": value}
+
+    with pytest.raises(ImproperlyConfigured) as error:
+        conf.get_config()
+
+    assert str(error.value) == f"LGPD['SMALL_AGENT'] must be True or False, not {value!r}."

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 from conftest import LoadOnly
 from django.apps import apps
@@ -242,6 +244,51 @@ def test_subject_model_in_the_settings_is_used(registry: None, settings: Setting
 
     assert [id for id, _ in check(Grade)] == ["lgpd.E003"]
     assert [id for id, _ in check(Scholar)] == ["lgpd.E003"]
+
+
+# W002
+
+
+def small_agent_warnings() -> list[str]:
+    return [str(message) for message in run_checks(tags=["lgpd"]) if message.id == "lgpd.W002"]
+
+
+def test_small_agent_with_sensitive_data(settings: Settings) -> None:
+    settings.LGPD = {"SMALL_AGENT": True}
+
+    assert small_agent_warnings() == [
+        "?: (lgpd.W002) LGPD['SMALL_AGENT'] is True, and sensitive fields are declared in "
+        "school.Student.\n"
+        "\tHINT: Under Res. CD/ANPD 2/2022, arts. 3 and 4, processing sensitive data is high "
+        "risk when it is also large scale or may significantly affect the rights of the data "
+        "subjects. A small agent with high-risk processing loses the differentiated treatment "
+        "of the resolution, including the doubled deadlines. If that is the case, set "
+        "SMALL_AGENT to False. If not, add lgpd.W002 to SILENCED_SYSTEM_CHECKS."
+    ]
+
+
+def test_agent_that_is_not_small(settings: Settings) -> None:
+    settings.LGPD = {"SMALL_AGENT": False}
+    assert small_agent_warnings() == []
+
+
+def test_small_agent_without_sensitive_data(registry: None, settings: Settings) -> None:
+    settings.LGPD = {"SMALL_AGENT": True}
+    declaration = personal_data._declared[Student]
+    personal_data._declared[Student] = replace(declaration, sensitive=frozenset())
+
+    assert small_agent_warnings() == []
+
+
+def test_small_agent_warning_only_for_the_apps_checked(settings: Settings) -> None:
+    settings.LGPD = {"SMALL_AGENT": True}
+
+    def w002(label: str) -> list[CheckMessage]:
+        found = check_personal_data([apps.get_app_config(label)])
+        return [message for message in found if message.id == "lgpd.W002"]
+
+    assert w002("auth") == []
+    assert len(w002("school")) == 1
 
 
 # Selection of apps
