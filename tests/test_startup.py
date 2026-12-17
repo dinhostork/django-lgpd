@@ -35,3 +35,14 @@ def test_unknown_key_stops_django_and_is_named(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "ImproperlyConfigured: Unknown key in the LGPD setting: 'SMAL_AGENT'." in result.stderr
+
+
+def test_unknown_subject_model_stops_django(tmp_path: Path) -> None:
+    (tmp_path / "wrong_settings.py").write_text(
+        'from settings import *\n\nLGPD = {"SUBJECT_MODEL": "school.Nobody"}\n'
+    )
+
+    result = run_check(PYTHONPATH=str(tmp_path), DJANGO_SETTINGS_MODULE="wrong_settings")
+
+    assert result.returncode != 0
+    assert "ImproperlyConfigured: LGPD['SUBJECT_MODEL']" in result.stderr

@@ -51,6 +51,16 @@ personal_data.register(
 )
 ```
 
+`LGPD["SUBJECT_MODEL"]` names the model of the data subject. The default is `AUTH_USER_MODEL`. In that model, `subject` is `"self"`.
+
+**Rules of the declaration**
+
+* The `subject` path follows only `ForeignKey` and `OneToOneField`, so each row leads to one person. A relation to many rows, such as two students who share an `Address`, is refused: erasing the data of one person would erase the data of the other. Accepting it later would not break any project, but refusing it later would.
+* A model adds its declaration to those of its abstract bases. If both name a field, the model decides. With plain Python inheritance, the fields of the base would be lost in silence.
+* With multi-table inheritance, each model lists only the fields of its own table, so that no value is exported or erased twice.
+* The rows of a person are read without the managers of the model, because a manager may hide rows that still hold personal data.
+* A malformed declaration, an unknown attribute or a second declaration of the same model stops Django from starting. The names of the fields are left to the checks below.
+
 System checks validate the declaration:
 
 | Check | Meaning |
@@ -68,6 +78,7 @@ Primary keys and relation fields do not need to be classified. `W001` is a warni
 * Good, because there is one source of truth for access, erasure and the record of processing.
 * Neutral, because third-party models need a second way to declare the same thing.
 * Bad, because the check cannot tell whether a classification is correct. A field listed in `not_personal` by mistake passes.
+* Bad, because a row shared by several people cannot be declared.
 * Bad, because personal data inside `JSONField` or free text is declared as one whole field.
 
 ### Confirmation
@@ -97,6 +108,7 @@ The law defines what has to be classified. It does not decide where software dec
 
 * Art. 5, I: "dado pessoal: informação relacionada a pessoa natural identificada ou identificável;"
 * Art. 5, II: "dado pessoal sensível: dado pessoal sobre origem racial ou étnica, convicção religiosa, opinião política, filiação a sindicato ou a organização de caráter religioso, filosófico ou político, dado referente à saúde ou à vida sexual, dado genético ou biométrico, quando vinculado a uma pessoa natural;"
+* Art. 5, V: "titular: pessoa natural a quem se referem os dados pessoais que são objeto de tratamento;"
 * Art. 11, § 1: "Aplica-se o disposto neste artigo a qualquer tratamento de dados pessoais que revele dados pessoais sensíveis e que possa causar dano ao titular, ressalvado o disposto em legislação específica."
 * Art. 14, caput: "O tratamento de dados pessoais de crianças e de adolescentes deverá ser realizado em seu melhor interesse, nos termos deste artigo e da legislação pertinente."
 * Art. 14, § 1: "O tratamento de dados pessoais de crianças deverá ser realizado com o consentimento específico e em destaque dado por pelo menos um dos pais ou pelo responsável legal."
@@ -111,3 +123,4 @@ The law does not settle these points. The maintainer chose the defaults below on
 
 1. *Art. 11, § 1 extends the rules for sensitive data to data that reveals sensitive data, for example the name of a special education programme. The package cannot detect this. Is documentation enough?* Yes. The documentation tells developers to wrap such fields in `Sensitive(...)`. No check warns about them.
 2. *Art. 14 gives specific rules to the data of children. Should `PersonalData` have an attribute for models that hold it?* Not in 0.1. The marker is left for 0.2, together with consent given by a parent or legal guardian. Until then, the package does not tell the data of children apart.
+3. *Art. 5, V defines the data subject, but the law does not say what to do with a row that refers to several people, such as a shared address. Should the package accept it?* Not in 0.1. Each row has to lead to one person. A lawyer should review what access and erasure mean for shared rows.
