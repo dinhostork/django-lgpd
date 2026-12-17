@@ -14,12 +14,23 @@ Thank you for your interest in django-lgpd. The repository is in English. If you
 3. Update `CHANGELOG.md` under "Unreleased" if users will notice the change.
 4. Open a small pull request with `Closes #12` in the description. CI must pass. Pull requests are squashed when merged.
 
-Run the checks before pushing:
+## Development setup
+
+You need Python 3.11 or later and pip 25.1 or later. In a virtual environment, at the root of the repository:
 
 ```console
-pip install pre-commit
+pip install --editable . --group dev
+pre-commit install
+```
+
+Run the tests and the checks before pushing:
+
+```console
+pytest
 pre-commit run --all-files
 ```
+
+ruff and mypy run inside pre-commit, so their versions are set in `.pre-commit-config.yaml`. The tests use the small Django project in `tests/project/`.
 
 ## Changes that touch the law
 
