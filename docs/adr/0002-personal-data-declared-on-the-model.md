@@ -66,11 +66,13 @@ System checks validate the declaration:
 | Check | Meaning |
 |---|---|
 | `lgpd.E001` | A concrete field of a declared model is in neither `fields` nor `not_personal` |
-| `lgpd.E002` | A declared name does not exist, or is in both lists |
+| `lgpd.E002` | A declared name does not exist, is in both lists, or has no column in the table of the model |
 | `lgpd.E003` | The `subject` path does not lead to `SUBJECT_MODEL` |
-| `lgpd.W001` | A model has a relation to `SUBJECT_MODEL` and no declaration |
+| `lgpd.W001` | `SUBJECT_MODEL`, or a model with a relation to it or to a declared model, has no declaration |
 
-Primary keys and relation fields do not need to be classified. `W001` is a warning because only the project can tell whether the related rows hold personal data.
+Relation fields and generated primary keys (`AutoField` and `UUIDField`) do not need to be classified. Any other primary key does, because it may be personal, such as a CPF. `W001` is a warning because only the project can tell whether the related rows hold personal data. It follows only `ForeignKey` and `OneToOneField`, the relations that a `subject` path accepts. A model with no personal field is declared with all its fields in `not_personal`.
+
+An error stops `runserver`, `migrate`, `makemigrations` and `test` too, as any Django check does. It does not stop a WSGI or ASGI server.
 
 ### Consequences
 
@@ -78,6 +80,7 @@ Primary keys and relation fields do not need to be classified. `W001` is a warni
 * Good, because there is one source of truth for access, erasure and the record of processing.
 * Neutral, because third-party models need a second way to declare the same thing.
 * Bad, because the check cannot tell whether a classification is correct. A field listed in `not_personal` by mistake passes.
+* Bad, because a relation can reveal personal data, even sensitive, and no check warns about it. A `ForeignKey` to `Religion` can be declared as a field, but a `ManyToManyField` has no column to declare.
 * Bad, because a row shared by several people cannot be declared.
 * Bad, because personal data inside `JSONField` or free text is declared as one whole field.
 

@@ -11,5 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Installable package with the `django_lgpd` app, for Django 5.2 or later and Python 3.11 or later.
 - Personal data declared on the model, in an inner `class PersonalData`, or in an `lgpd.py` file with `personal_data.register()` for models of other packages. Sensitive fields are marked with `Sensitive(...)`.
 - `personal_data.declarations()` and `personal_data.get()` read the declarations, and `rows_for()` returns the rows of one person.
+- System checks: `lgpd.E001` for a field without classification, `lgpd.E002` for an invalid name, `lgpd.E003` for an invalid `subject` path and `lgpd.W001` for a model without a declaration.
+- `django_lgpd.testing.assert_all_fields_classified()`, to check the classification in the tests of a project.
 - The `SUBJECT_MODEL` key of the `LGPD` setting, for projects where the data subject is not the user model.
 - The `LGPD` setting. Django does not start if it has an unknown key, and the error names the key.
