@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
-from django_lgpd.conf import get_config
+from django_lgpd import conf, personal_data
 
 
 class DjangoLgpdConfig(AppConfig):
@@ -10,4 +10,6 @@ class DjangoLgpdConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
 
     def ready(self) -> None:
-        get_config()  # An invalid LGPD setting must stop Django from starting.
+        # An invalid setting or declaration must stop Django from starting.
+        conf.get_config()
+        personal_data.load()

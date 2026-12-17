@@ -4,7 +4,10 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 # Every key the LGPD setting accepts, with its default value.
-DEFAULTS: dict[str, Any] = {}
+DEFAULTS: dict[str, Any] = {
+    # The model that represents the data subject, as "app_label.ModelName".
+    "SUBJECT_MODEL": None,  # None means AUTH_USER_MODEL.
+}
 
 
 def get_config() -> dict[str, Any]:
@@ -24,3 +27,7 @@ def get_config() -> dict[str, Any]:
             f"Accepted keys: {', '.join(map(repr, DEFAULTS)) or 'none'}."
         )
     return {**DEFAULTS, **config}
+
+
+def get_subject_label() -> Any:
+    return get_config()["SUBJECT_MODEL"] or settings.AUTH_USER_MODEL
