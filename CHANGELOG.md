@@ -13,5 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `personal_data.declarations()` and `personal_data.get()` read the declarations, and `rows_for()` returns the rows of one person.
 - System checks: `lgpd.E001` for a field without classification, `lgpd.E002` for an invalid name, `lgpd.E003` for an invalid `subject` path and `lgpd.W001` for a model without a declaration.
 - `django_lgpd.testing.assert_all_fields_classified()`, to check the classification in the tests of a project.
+- Purposes registered in `lgpd.py` with `purposes.register()`, each with a legal basis from `LegalBasis` (art. 7, I to X) and the personal fields it uses. `purposes.get()` and `purposes.registered()` read them.
+- The `Purpose` table, which `migrate` keeps in step with the registered purposes. Purposes removed from the code are marked inactive, not deleted.
+- System checks: `lgpd.E005` for a field of a purpose that does not exist or is not personal, and `lgpd.W003` for a personal field that no purpose uses.
 - The `SUBJECT_MODEL` key of the `LGPD` setting, for projects where the data subject is not the user model.
 - The `LGPD` setting. Django does not start if it has an unknown key, and the error names the key.

@@ -14,9 +14,17 @@ from django_lgpd.testing import assert_all_fields_classified
 
 
 def check(model: type[models.Model]) -> list[tuple[str | None, str]]:
-    """Run the checks, and return what they say about one model."""
+    """Run the checks, and return what they say about one model.
+
+    Leave out lgpd.W003: no purpose uses the fields of the models these tests define.
+    tests/test_purposes.py covers it.
+    """
     messages: list[CheckMessage] = run_checks(tags=["lgpd"])
-    return [(message.id, message.msg) for message in messages if message.obj is model]
+    return [
+        (message.id, message.msg)
+        for message in messages
+        if message.obj is model and message.id != "lgpd.W003"
+    ]
 
 
 def test_project_with_everything_declared_has_no_messages() -> None:
