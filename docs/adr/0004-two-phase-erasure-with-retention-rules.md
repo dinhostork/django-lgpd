@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-17
 decision-makers: dinhostork
 ---
@@ -83,6 +83,8 @@ Tests cover a chain of related models, a failure in the middle that rolls everyt
   * II: "estudo por órgão de pesquisa, garantida, sempre que possível, a anonimização dos dados pessoais;"
   * III: "transferência a terceiro, desde que respeitados os requisitos de tratamento de dados dispostos nesta Lei; ou"
   * IV: "uso exclusivo do controlador, vedado seu acesso por terceiro, e desde que anonimizados os dados."
+* Art. 7, VI: "para o exercício regular de direitos em processo judicial, administrativo ou arbitral, esse último nos termos da Lei nº 9.307, de 23 de setembro de 1996 (Lei de Arbitragem);"
+* Art. 11, II, d: "exercício regular de direitos, inclusive em contrato e em processo judicial, administrativo e arbitral, este último nos termos da Lei nº 9.307, de 23 de setembro de 1996 (Lei de Arbitragem);"
 * Art. 5, XIV: "eliminação: exclusão de dado ou de conjunto de dados armazenados em banco de dados, independentemente do procedimento empregado;"
 * Art. 12, caput: "Os dados anonimizados não serão considerados dados pessoais para os fins desta Lei, salvo quando o processo de anonimização ao qual foram submetidos for revertido, utilizando exclusivamente meios próprios, ou quando, com esforços razoáveis, puder ser revertido."
 * Art. 13, § 4: "Para os efeitos deste artigo, a pseudonimização é o tratamento por meio do qual um dado perde a possibilidade de associação, direta ou indireta, a um indivíduo, senão pelo uso de informação adicional mantida separadamente pelo controlador em ambiente controlado e seguro."
@@ -94,12 +96,9 @@ Source: [Lei 13.709/2018, compiled text, Planalto](https://www.planalto.gov.br/c
 
 ## Answered questions
 
-The law does not settle the first two points. The maintainer chose the defaults below on 2026-12-17. They are technical defaults, not legal advice, and should be reviewed by a lawyer before 1.0.
+The law does not settle points 1, 2 and 4. The maintainer chose the defaults below on 2026-12-17. They are technical defaults, not legal advice, and should be reviewed by a lawyer before 1.0.
 
 1. *Does overwriting a value count as "eliminação"?* The package overwrites by default, and 0.2 adds row deletion per model. Art. 5, XIV accepts any procedure, but art. 18, IV lists "anonimização" and "eliminação" as different things.
 2. *Is it right to retain a field because another purpose with a different legal basis still uses it?* Yes, following the wording of art. 18, VI. An erasure request may therefore change very little in some systems, and the answer to the data subject has to explain why.
 3. *Should `anon.CPF()` produce a valid CPF?* Not by default. A random CPF with correct check digits may belong to a real person, so the row would point to someone else. The default produces wrong check digits, which no real CPF has. `anon.CPF(valid=True)` is an option.
-
-## Open questions
-
-1. Art. 16 does not mention the defence of rights in legal proceedings, which is a legal basis in art. 7, VI. Should the package accept a retention rule for that reason?
+4. *Art. 16 does not mention the defence of rights in legal proceedings, which is a legal basis in art. 7, VI. Should the package accept a retention rule for that reason?* Not for now. A retention rule has to name one of the four items of art. 16. A lawyer reviews this point before 1.0.
