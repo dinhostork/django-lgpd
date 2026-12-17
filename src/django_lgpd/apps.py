@@ -1,6 +1,8 @@
 from django.apps import AppConfig
+from django.core import checks
 
 from django_lgpd import conf, personal_data
+from django_lgpd.checks import check_personal_data
 
 
 class DjangoLgpdConfig(AppConfig):
@@ -13,3 +15,4 @@ class DjangoLgpdConfig(AppConfig):
         # An invalid setting or declaration must stop Django from starting.
         conf.get_config()
         personal_data.load()
+        checks.register(check_personal_data, "lgpd")

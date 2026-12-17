@@ -19,3 +19,6 @@ personal_data.register(
         "date_joined",
     ],
 )
+
+# Nothing personal in it, but it links the person to other models.
+personal_data.register("school.Enrollment", subject="student__user", fields={})

@@ -84,7 +84,7 @@ select = ["B", "C4", "DJ", "E", "F", "I", "PT", "RUF", "SIM", "UP", "W"]
 python_version = "3.11"
 strict = true
 files = ["src", "tests"]
-mypy_path = ["src", "tests/project"]
+mypy_path = ["src", "tests", "tests/project"]
 explicit_package_bases = true
 plugins = ["mypy_django_plugin.main"]
 

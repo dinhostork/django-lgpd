@@ -39,31 +39,35 @@ class Declaration:
         if value is None:
             # Django would look for NULL, and find rows that are linked to nobody.
             raise ValueError("The person has no primary key: not saved yet, or already deleted.")
-        self._check_subject(subject_model)
+        problem = self.subject_problem()
+        if problem:
+            raise ImproperlyConfigured(f"{self.model._meta.label}: {problem}")
         lookup = key if self.subject == "self" else f"{self.subject}__{key}"
         # Not a manager, because a manager may hide rows, such as soft-deleted ones.
         return QuerySet(self.model).filter(**{lookup: value})
 
-    def _check_subject(self, subject_model: type[Model]) -> None:
-        """Each step must lead to a single row, so that no row belongs to two people."""
-        path = f"{self.model._meta.label}: the subject path {self.subject!r}"
+    def subject_problem(self) -> str | None:
+        """Say why the subject path is invalid, or return ``None``.
+
+        Each step must lead to a single row, so that no row belongs to two people.
+        """
+        subject_model = get_subject_model()
         model: Any = self.model
         for name in [] if self.subject == "self" else self.subject.split("__"):
             try:
                 field = model._meta.get_field(name)
             except FieldDoesNotExist:
-                raise ImproperlyConfigured(
-                    f"{path} is invalid: {model._meta.label} has no field {name!r}."
-                ) from None
+                reason = f"{model._meta.label} has no field {name!r}"
+                break
             if not (field.many_to_one or field.one_to_one) or not field.related_model:
-                raise ImproperlyConfigured(
-                    f"{path} is invalid: {name!r} is not a ForeignKey or a OneToOneField."
-                )
+                reason = f"{name!r} is not a ForeignKey or a OneToOneField"
+                break
             model = field.related_model
-        if not issubclass(model, subject_model):
-            raise ImproperlyConfigured(
-                f"{path} leads to {model._meta.label}, not to {subject_model._meta.label}."
-            )
+        else:
+            if issubclass(model, subject_model):
+                return None
+            reason = f"it leads to {model._meta.label}, not to {subject_model._meta.label}"
+        return f"The subject path {self.subject!r} is invalid: {reason}."
 
 
 _declared: dict[type[Model], Declaration] = {}  # With an inner class PersonalData.
