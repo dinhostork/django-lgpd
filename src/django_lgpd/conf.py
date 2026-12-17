@@ -7,13 +7,16 @@ from django.core.exceptions import ImproperlyConfigured
 DEFAULTS: dict[str, Any] = {
     # The model that represents the data subject, as "app_label.ModelName".
     "SUBJECT_MODEL": None,  # None means AUTH_USER_MODEL.
+    # Whether the controller is a small agent under Res. CD/ANPD 2/2022. See docs/adr/0006.
+    "SMALL_AGENT": False,
 }
 
 
 def get_config() -> dict[str, Any]:
     """Return the ``LGPD`` setting merged with the defaults.
 
-    Raise ``ImproperlyConfigured`` if it is not a dictionary or has an unknown key.
+    Raise ``ImproperlyConfigured`` if it is not a dictionary, has an unknown key, or has a value
+    of the wrong type.
     """
     config = getattr(settings, "LGPD", {})
     if not isinstance(config, dict):
@@ -26,8 +29,17 @@ def get_config() -> dict[str, Any]:
             f"Unknown key in the LGPD setting: {', '.join(map(repr, unknown))}. "
             f"Accepted keys: {', '.join(map(repr, DEFAULTS)) or 'none'}."
         )
+    if not isinstance(config.get("SMALL_AGENT", False), bool):
+        raise ImproperlyConfigured(
+            f"LGPD['SMALL_AGENT'] must be True or False, not {config['SMALL_AGENT']!r}."
+        )
     return {**DEFAULTS, **config}
 
 
 def get_subject_label() -> Any:
     return get_config()["SUBJECT_MODEL"] or settings.AUTH_USER_MODEL
+
+
+def is_small_agent() -> bool:
+    small_agent: bool = get_config()["SMALL_AGENT"]
+    return small_agent

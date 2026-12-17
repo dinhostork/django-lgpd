@@ -12,7 +12,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import DEFAULT_DB_ALIAS, router, transaction
 from django.utils import timezone
 
-from django_lgpd.bases import LegalBasis
+from django_lgpd.bases import LegalBasis, SensitiveBasis
 
 KEY = re.compile(r"[-a-zA-Z0-9_]{1,100}")
 FIELD = re.compile(r"[^.\s]+\.[^.\s]+\.[^.\s]+")
@@ -27,6 +27,7 @@ class Definition:
     name: str
     basis: LegalBasis
     fields: tuple[str, ...]  # As "app_label.Model.field", sorted.
+    sensitive_basis: SensitiveBasis | None = None  # Required if a field is sensitive.
 
     def __str__(self) -> str:
         return f"Purpose {self.key!r}"
@@ -35,8 +36,18 @@ class Definition:
 _registry: dict[str, Definition] = {}
 
 
-def register(key: str, *, name: str, basis: LegalBasis, fields: Collection[str]) -> None:
-    """Register a purpose, the legal basis for it, and the personal fields it uses."""
+def register(
+    key: str,
+    *,
+    name: str,
+    basis: LegalBasis,
+    fields: Collection[str],
+    sensitive_basis: SensitiveBasis | None = None,
+) -> None:
+    """Register a purpose, the legal basis for it, and the personal fields it uses.
+
+    A purpose that uses a sensitive field also needs a basis from art. 11 in ``sensitive_basis``.
+    """
     if not isinstance(key, str) or not KEY.fullmatch(key):
         raise ImproperlyConfigured(
             "The key of a purpose must have 1 to 100 letters, digits, hyphens or underscores, "
@@ -53,6 +64,11 @@ def register(key: str, *, name: str, basis: LegalBasis, fields: Collection[str])
             f"Purpose {key!r}: basis must be a LegalBasis, such as LegalBasis.CONSENT, "
             f"not {basis!r}."
         )
+    if sensitive_basis is not None and not isinstance(sensitive_basis, SensitiveBasis):
+        raise ImproperlyConfigured(
+            f"Purpose {key!r}: sensitive_basis must be a SensitiveBasis, such as "
+            f"SensitiveBasis.CONSENT, or None, not {sensitive_basis!r}."
+        )
     # Art. 8, § 4: a purpose is specific, so it names its fields.
     if isinstance(fields, str) or not isinstance(fields, (list, tuple, set, frozenset)):
         raise ImproperlyConfigured(f"Purpose {key!r}: fields must be a list of field names.")
@@ -63,7 +79,7 @@ def register(key: str, *, name: str, basis: LegalBasis, fields: Collection[str])
             raise ImproperlyConfigured(
                 f"Purpose {key!r}: {field!r} must have the form 'app_label.Model.field'."
             )
-    _registry[key] = Definition(key, name, basis, tuple(sorted(set(fields))))
+    _registry[key] = Definition(key, name, basis, tuple(sorted(set(fields))), sensitive_basis)
 
 
 def get(key: str) -> Definition:
@@ -105,6 +121,7 @@ def sync(
             values = {
                 "name": definition.name,
                 "basis": definition.basis.value,
+                "sensitive_basis": definition.sensitive_basis or "",
                 "fields": list(definition.fields),
                 "active": True,
             }

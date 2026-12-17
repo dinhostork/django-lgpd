@@ -12,7 +12,7 @@ from django.core.checks import CheckMessage, Error, Warning
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import AutoField, Field, Model, UUIDField
 
-from django_lgpd import personal_data, purposes
+from django_lgpd import conf, personal_data, purposes
 from django_lgpd.personal_data import Declaration
 
 AppConfigs = Collection[AppConfig] | None
@@ -24,6 +24,7 @@ def check_personal_data(app_configs: AppConfigs, **kwargs: Any) -> list[CheckMes
         *chain.from_iterable(map(_invalid_names, _declarations(app_configs))),
         *chain.from_iterable(map(_invalid_subject, _declarations(app_configs))),
         *_undeclared_models(app_configs),
+        *_small_agent_with_sensitive_data(app_configs),
     ]
 
 
@@ -111,8 +112,32 @@ def _relation_to(model: type[Model], targets: tuple[type[Model], ...]) -> str | 
     return None
 
 
+def _small_agent_with_sensitive_data(app_configs: AppConfigs) -> Iterator[CheckMessage]:
+    if not conf.is_small_agent():
+        return
+    labels = [d.model._meta.label for d in _declarations(app_configs) if d.sensitive]
+    if labels:
+        yield Warning(
+            f"LGPD['SMALL_AGENT'] is True, and sensitive fields are declared in "
+            f"{', '.join(labels)}.",
+            hint=(
+                "Under Res. CD/ANPD 2/2022, arts. 3 and 4, processing sensitive data is high risk "
+                "when it is also large scale or may significantly affect the rights of the data "
+                "subjects. A small agent with high-risk processing loses the differentiated "
+                "treatment of the resolution, including the doubled deadlines. If that is the "
+                "case, set SMALL_AGENT to False. If not, add lgpd.W002 to "
+                "SILENCED_SYSTEM_CHECKS."
+            ),
+            id="lgpd.W002",
+        )
+
+
 def check_purposes(app_configs: AppConfigs, **kwargs: Any) -> list[CheckMessage]:
-    return [*_invalid_references(app_configs), *_unused_fields(app_configs)]
+    return [
+        *_invalid_references(app_configs),
+        *_sensitive_without_basis(app_configs),
+        *_unused_fields(app_configs),
+    ]
 
 
 def _invalid_references(app_configs: AppConfigs) -> Iterator[CheckMessage]:
@@ -122,6 +147,32 @@ def _invalid_references(app_configs: AppConfigs) -> Iterator[CheckMessage]:
             # A missing model belongs to no app, so only a check of the whole project reports it.
             if problem and (app_configs is None or (model and _selected(model, app_configs))):
                 yield Error(problem, obj=definition, id="lgpd.E005")
+
+
+def _sensitive_without_basis(app_configs: AppConfigs) -> Iterator[CheckMessage]:
+    for definition in purposes.registered():
+        if definition.sensitive_basis:
+            continue
+        sensitive = []
+        for reference in definition.fields:
+            model, name, problem = _resolve(reference)
+            if problem or model is None:
+                continue
+            if not (app_configs is None or _selected(model, app_configs)):
+                continue
+            if name in personal_data.get(model).sensitive:
+                sensitive.append(reference)
+        if sensitive:
+            yield Error(
+                f"The purpose uses sensitive data in {', '.join(map(repr, sensitive))}, "
+                "but has no sensitive_basis.",
+                hint=(
+                    "Add sensitive_basis with a basis from art. 11, such as "
+                    "SensitiveBasis.CONSENT. The bases of art. 7 do not cover sensitive data."
+                ),
+                obj=definition,
+                id="lgpd.E004",
+            )
 
 
 def _unused_fields(app_configs: AppConfigs) -> Iterator[CheckMessage]:

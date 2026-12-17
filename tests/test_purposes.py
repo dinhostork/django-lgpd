@@ -14,7 +14,7 @@ from django.test.utils import CaptureQueriesContext
 from pytest_django import Settings
 from school import anonymizers
 
-from django_lgpd import LegalBasis, purposes
+from django_lgpd import LegalBasis, SensitiveBasis, purposes
 from django_lgpd.checks import check_purposes
 from django_lgpd.models import Purpose
 
@@ -58,6 +58,24 @@ def test_legal_bases_are_the_ten_items_of_art_7() -> None:
     assert str(LegalBasis.CREDIT_PROTECTION.label) == "Credit protection (art. 7, X)"
 
 
+def test_sensitive_bases_are_the_items_of_art_11() -> None:
+    # The values are stored in the database. Changing one needs a data migration.
+    assert SensitiveBasis.values == [
+        "consent",
+        "legal_obligation",
+        "public_policy",
+        "research",
+        "exercise_of_rights",
+        "vital_interest",
+        "health_protection",
+        "fraud_prevention",
+    ]
+    assert str(SensitiveBasis.CONSENT.label) == "Specific and highlighted consent (art. 11, I)"
+    assert str(SensitiveBasis.EXERCISE_OF_RIGHTS.label) == (
+        "Exercise of rights, in a contract or in proceedings (art. 11, II, d)"
+    )
+
+
 # Discovery
 
 
@@ -88,6 +106,26 @@ def test_register() -> None:
     definition = purposes.get("newsletter")
     assert definition.basis is LegalBasis.CONSENT
     assert definition.fields == ("auth.User.email", "auth.User.last_name")
+    assert definition.sensitive_basis is None
+
+
+@pytest.mark.usefixtures("registry")
+def test_register_with_a_sensitive_basis() -> None:
+    register(sensitive_basis=SensitiveBasis.CONSENT)
+    assert purposes.get("newsletter").sensitive_basis is SensitiveBasis.CONSENT
+
+
+@pytest.mark.usefixtures("registry")
+@pytest.mark.parametrize("sensitive_basis", [LegalBasis.CONSENT, "consent", "", 1])
+def test_sensitive_basis_must_be_a_member_of_sensitive_basis(sensitive_basis: object) -> None:
+    with pytest.raises(
+        ImproperlyConfigured,
+        match=r"Purpose 'newsletter': sensitive_basis must be a SensitiveBasis, such as "
+        r"SensitiveBasis\.CONSENT, or None",
+    ):
+        register(sensitive_basis=sensitive_basis)
+    with pytest.raises(LookupError):
+        purposes.get("newsletter")
 
 
 @pytest.mark.usefixtures("registry")
@@ -185,6 +223,12 @@ def test_migrate_creates_the_purposes() -> None:
         ),
     }
     assert str(Purpose.objects.get(key="account")) == "User account"
+    sensitive_bases = dict(Purpose.objects.values_list("key", "sensitive_basis"))
+    assert sensitive_bases == {
+        "account": "",
+        "enrollment": "",
+        "special-education": "legal_obligation",
+    }
 
 
 @pytest.mark.django_db
@@ -373,3 +417,75 @@ def test_e005_only_for_the_apps_checked() -> None:
 
 def test_project_purposes_cover_every_personal_field() -> None:
     assert check_purposes(None) == []
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("registry")
+def test_migrate_updates_the_sensitive_basis() -> None:
+    definition = purposes._registry.pop("special-education")
+    purposes.register(
+        "special-education",
+        name=definition.name,
+        basis=definition.basis,
+        sensitive_basis=SensitiveBasis.HEALTH_PROTECTION,
+        fields=definition.fields,
+    )
+    output = io.StringIO()
+
+    purposes.sync(stdout=output)
+
+    assert output.getvalue() == "Purposes: 0 created, 1 updated, 0 deactivated.\n"
+    row = Purpose.objects.get(key="special-education")
+    assert row.sensitive_basis == "health_protection"
+
+
+# lgpd.E004
+
+
+@pytest.mark.usefixtures("registry")
+def test_sensitive_field_without_a_sensitive_basis() -> None:
+    register("care", fields=["school.Student.disability", "school.Student.cpf"])
+
+    assert messages("lgpd.E004") == [
+        "Purpose 'care': (lgpd.E004) The purpose uses sensitive data in "
+        "'school.Student.disability', but has no sensitive_basis.\n"
+        "\tHINT: Add sensitive_basis with a basis from art. 11, such as SensitiveBasis.CONSENT. "
+        "The bases of art. 7 do not cover sensitive data."
+    ]
+
+
+@pytest.mark.usefixtures("registry")
+def test_sensitive_field_with_a_sensitive_basis() -> None:
+    register(
+        "care",
+        fields=["school.Student.disability"],
+        sensitive_basis=SensitiveBasis.HEALTH_PROTECTION,
+    )
+    assert messages("lgpd.E004") == []
+
+
+@pytest.mark.usefixtures("registry")
+def test_inherited_sensitive_field_without_a_sensitive_basis() -> None:
+    register("care", fields=["school.Scholar.disability", "school.Scholar.reason"])
+
+    assert [message.split(", but")[0] for message in messages("lgpd.E004")] == [
+        "Purpose 'care': (lgpd.E004) The purpose uses sensitive data in 'school.Scholar.disability'"
+    ]
+
+
+@pytest.mark.usefixtures("registry")
+def test_purpose_without_sensitive_fields_needs_no_sensitive_basis() -> None:
+    register("care", fields=["school.Student.cpf", "school.Student.nothing"])
+    assert messages("lgpd.E004") == []
+
+
+@pytest.mark.usefixtures("registry")
+def test_e004_only_for_the_apps_checked() -> None:
+    register("care", fields=["auth.User.email", "school.Student.disability"])
+
+    def e004(label: str) -> list[CheckMessage]:
+        found = check_purposes([apps.get_app_config(label)])
+        return [message for message in found if message.id == "lgpd.E004"]
+
+    assert e004("auth") == []
+    assert len(e004("school")) == 1

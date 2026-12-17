@@ -16,5 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Purposes registered in `lgpd.py` with `purposes.register()`, each with a legal basis from `LegalBasis` (art. 7, I to X) and the personal fields it uses. `purposes.get()` and `purposes.registered()` read them.
 - The `Purpose` table, which `migrate` keeps in step with the registered purposes. Purposes removed from the code are marked inactive, not deleted.
 - System checks: `lgpd.E005` for a field of a purpose that does not exist or is not personal, and `lgpd.W003` for a personal field that no purpose uses.
+- `sensitive_basis` in `purposes.register()`, with a basis from `SensitiveBasis` (art. 11, I and II). `lgpd.E004` reports a purpose that uses a sensitive field without it.
+- The `SMALL_AGENT` key of the `LGPD` setting, `False` by default, for small agents under Res. CD/ANPD 2/2022. With `True`, `lgpd.W002` warns if sensitive fields are declared, because high-risk processing loses the doubled deadlines.
 - The `SUBJECT_MODEL` key of the `LGPD` setting, for projects where the data subject is not the user model.
 - The `LGPD` setting. Django does not start if it has an unknown key, and the error names the key.
