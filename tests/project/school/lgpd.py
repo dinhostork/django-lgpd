@@ -1,4 +1,4 @@
-from django_lgpd import personal_data
+from django_lgpd import LegalBasis, personal_data, purposes
 from school import anonymizers
 
 personal_data.register(
@@ -22,3 +22,29 @@ personal_data.register(
 
 # Nothing personal in it, but it links the person to other models.
 personal_data.register("school.Enrollment", subject="student__user", fields={})
+
+purposes.register(
+    "account",
+    name="User account",
+    basis=LegalBasis.CONTRACT,
+    fields=[
+        "auth.User.username",
+        "auth.User.first_name",
+        "auth.User.last_name",
+        "auth.User.email",
+        "auth.User.password",
+        "auth.User.last_login",
+    ],
+)
+purposes.register(
+    "enrollment",
+    name="School enrollment and grades",
+    basis=LegalBasis.LEGAL_OBLIGATION,
+    fields=["school.Student.cpf", "school.Scholar.reason", "school.Grade.comment"],
+)
+purposes.register(
+    "special-education",
+    name="Special education support",
+    basis=LegalBasis.LEGAL_OBLIGATION,
+    fields=["school.Student.disability"],
+)

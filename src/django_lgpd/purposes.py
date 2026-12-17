@@ -1,0 +1,125 @@
+"""The purposes of processing, each with its legal basis. See docs/adr/0005."""
+
+import re
+import sys
+from collections.abc import Collection
+from dataclasses import dataclass
+from typing import Any, TextIO
+
+from django.apps import apps as global_apps
+from django.apps.registry import Apps
+from django.core.exceptions import ImproperlyConfigured
+from django.db import DEFAULT_DB_ALIAS, router, transaction
+from django.utils import timezone
+
+from django_lgpd.bases import LegalBasis
+
+KEY = re.compile(r"[-a-zA-Z0-9_]{1,100}")
+FIELD = re.compile(r"[^.\s]+\.[^.\s]+\.[^.\s]+")
+NAME_LENGTH = 200
+
+
+@dataclass(frozen=True)
+class Definition:
+    """A purpose as the code registers it. The ``Purpose`` table mirrors it."""
+
+    key: str
+    name: str
+    basis: LegalBasis
+    fields: tuple[str, ...]  # As "app_label.Model.field", sorted.
+
+    def __str__(self) -> str:
+        return f"Purpose {self.key!r}"
+
+
+_registry: dict[str, Definition] = {}
+
+
+def register(key: str, *, name: str, basis: LegalBasis, fields: Collection[str]) -> None:
+    """Register a purpose, the legal basis for it, and the personal fields it uses."""
+    if not isinstance(key, str) or not KEY.fullmatch(key):
+        raise ImproperlyConfigured(
+            "The key of a purpose must have 1 to 100 letters, digits, hyphens or underscores, "
+            f"not {key!r}."
+        )
+    if key in _registry:
+        raise ImproperlyConfigured(f"The purpose {key!r} is already registered.")
+    if not isinstance(name, str) or not name.strip() or len(name) > NAME_LENGTH:
+        raise ImproperlyConfigured(
+            f"Purpose {key!r}: name must be a text of 1 to {NAME_LENGTH} characters."
+        )
+    if not isinstance(basis, LegalBasis):
+        raise ImproperlyConfigured(
+            f"Purpose {key!r}: basis must be a LegalBasis, such as LegalBasis.CONSENT, "
+            f"not {basis!r}."
+        )
+    # Art. 8, § 4: a purpose is specific, so it names its fields.
+    if isinstance(fields, str) or not isinstance(fields, (list, tuple, set, frozenset)):
+        raise ImproperlyConfigured(f"Purpose {key!r}: fields must be a list of field names.")
+    if not fields:
+        raise ImproperlyConfigured(f"Purpose {key!r}: fields must name at least one field.")
+    for field in fields:
+        if not isinstance(field, str) or not FIELD.fullmatch(field):
+            raise ImproperlyConfigured(
+                f"Purpose {key!r}: {field!r} must have the form 'app_label.Model.field'."
+            )
+    _registry[key] = Definition(key, name, basis, tuple(sorted(set(fields))))
+
+
+def get(key: str) -> Definition:
+    """Return a registered purpose. Raise ``LookupError`` if there is none with this key."""
+    try:
+        return _registry[key]
+    except KeyError:
+        raise LookupError(f"The purpose {key!r} is not registered.") from None
+
+
+def registered() -> tuple[Definition, ...]:
+    """Return every registered purpose, in the order of registration."""
+    return tuple(_registry.values())
+
+
+def sync(
+    *,
+    using: str = DEFAULT_DB_ALIAS,
+    apps: Apps = global_apps,
+    verbosity: int = 1,
+    stdout: TextIO | None = None,
+    **kwargs: Any,
+) -> None:
+    """Mirror the registered purposes in the ``Purpose`` table. Django calls it after migrate.
+
+    A purpose that is no longer registered is marked inactive, never deleted.
+    """
+    try:
+        model: Any = apps.get_model("lgpd_django", "Purpose")
+    except LookupError:  # The migration that creates the table has not run.
+        return
+    if not router.allow_migrate_model(using, model):
+        return
+    manager = model._default_manager.db_manager(using)
+    created = updated = 0
+    with transaction.atomic(using=using):
+        rows = {row.key: row for row in manager.all()}
+        for definition in _registry.values():
+            values = {
+                "name": definition.name,
+                "basis": definition.basis.value,
+                "fields": list(definition.fields),
+                "active": True,
+            }
+            row = rows.get(definition.key)
+            if row is None:
+                manager.create(key=definition.key, **values)
+                created += 1
+            elif any(getattr(row, name) != value for name, value in values.items()):
+                for name, value in values.items():
+                    setattr(row, name, value)
+                row.save(using=using)
+                updated += 1
+        gone = [row.pk for key, row in rows.items() if key not in _registry and row.active]
+        deactivated = manager.filter(pk__in=gone).update(active=False, updated_at=timezone.now())
+    if verbosity >= 1 and (created or updated or deactivated):
+        (stdout or sys.stdout).write(
+            f"Purposes: {created} created, {updated} updated, {deactivated} deactivated.\n"
+        )
