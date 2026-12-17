@@ -1,0 +1,33 @@
+name: Bug report
+description: Something does not work as documented
+labels: ["type:bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include real personal data. To report a vulnerability, use the private channel in SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest model declaration and code that show the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: traceback
+    attributes:
+      label: Traceback
+      render: shell
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: django-lgpd, Django, Python and database.
+      placeholder: django-lgpd 0.1.0, Django 5.2.20, Python 3.13, PostgreSQL 17
+    validations:
+      required: true

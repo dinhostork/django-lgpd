@@ -1,0 +1,29 @@
+name: User story
+description: Propose a feature
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: Story
+      value: "As a <developer integrating django-lgpd | data subject | DPO>, I want ..., so that ..."
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - Given ..., when ..., then ...
+    validations:
+      required: true
+  - type: textarea
+    id: law
+    attributes:
+      label: Law
+      description: Article and item, the quoted passage in Portuguese, the link to the official text and the date you read it. Leave it empty if the law is not involved.
+  - type: input
+    id: points
+    attributes:
+      label: Estimate
+      description: Story points. One point is about one hour.
