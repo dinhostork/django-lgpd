@@ -10,8 +10,8 @@ from django.apps import apps as global_apps
 from django.apps.registry import Apps
 from django.core.exceptions import ImproperlyConfigured
 from django.db import DEFAULT_DB_ALIAS, router, transaction
-from django.utils import timezone
 
+from django_lgpd import audit as audit_trail
 from django_lgpd.bases import LegalBasis, SensitiveBasis
 
 KEY = re.compile(r"[-a-zA-Z0-9_]{1,100}")
@@ -105,16 +105,32 @@ def sync(
 ) -> None:
     """Mirror the registered purposes in the ``Purpose`` table. Django calls it after migrate.
 
-    A purpose that is no longer registered is marked inactive, never deleted.
+    A purpose that is no longer registered is marked inactive, never deleted. Each row created
+    or changed gets an ``AuditEvent`` in the same transaction, with the old and new values.
     """
     try:
         model: Any = apps.get_model("lgpd_django", "Purpose")
-    except LookupError:  # The migration that creates the table has not run.
+        event_model: Any = apps.get_model("lgpd_django", "AuditEvent")
+    except LookupError:  # The migrations that create the tables have not run.
         return
-    if not router.allow_migrate_model(using, model):
+    # No change without its audit event, so both tables must be in this database.
+    if not (
+        router.allow_migrate_model(using, model) and router.allow_migrate_model(using, event_model)
+    ):
         return
     manager = model._default_manager.db_manager(using)
-    created = updated = 0
+    created = updated = deactivated = 0
+
+    def audit(action: audit_trail.Action, key: str, old: Any, new: Any) -> None:
+        audit_trail.record(
+            action,
+            model="lgpd_django.Purpose",
+            object_id=key,
+            details={"old": old, "new": new},
+            using=using,
+            apps=apps,
+        )
+
     with transaction.atomic(using=using):
         rows = {row.key: row for row in manager.all()}
         for definition in _registry.values():
@@ -128,15 +144,38 @@ def sync(
             row = rows.get(definition.key)
             if row is None:
                 manager.create(key=definition.key, **values)
+                audit(audit_trail.Action.PURPOSE_CREATED, definition.key, None, values)
                 created += 1
-            elif any(getattr(row, name) != value for name, value in values.items()):
+            elif (old := _values(row)) != values:
                 for name, value in values.items():
                     setattr(row, name, value)
                 row.save(using=using)
+                action = (
+                    audit_trail.Action.PURPOSE_CHANGED
+                    if old["active"]
+                    else audit_trail.Action.PURPOSE_REACTIVATED
+                )
+                audit(action, definition.key, old, values)
                 updated += 1
-        gone = [row.pk for key, row in rows.items() if key not in _registry and row.active]
-        deactivated = manager.filter(pk__in=gone).update(active=False, updated_at=timezone.now())
+        for key, row in rows.items():
+            if key not in _registry and row.active:
+                old = _values(row)
+                row.active = False
+                row.save(using=using, update_fields=["active", "updated_at"])
+                audit(audit_trail.Action.PURPOSE_DEACTIVATED, key, old, _values(row))
+                deactivated += 1
     if verbosity >= 1 and (created or updated or deactivated):
         (stdout or sys.stdout).write(
             f"Purposes: {created} created, {updated} updated, {deactivated} deactivated.\n"
         )
+
+
+def _values(row: Any) -> dict[str, Any]:
+    """The columns of a ``Purpose`` row that come from the code."""
+    return {
+        "name": row.name,
+        "basis": row.basis,
+        "sensitive_basis": row.sensitive_basis,
+        "fields": list(row.fields),
+        "active": row.active,
+    }
