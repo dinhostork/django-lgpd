@@ -46,6 +46,7 @@ purposes.register(
 * A purpose that uses a sensitive field also needs `sensitive_basis`, a member of `SensitiveBasis`, which lists art. 11, I and II, "a" to "g". Art. 11 has no legitimate interest, no contract and no credit protection, so these bases cannot cover sensitive data. A `LegalBasis` or a string in `sensitive_basis` is refused.
 * `fields` names at least one personal field, as `"app_label.Model.field"`. Art. 8, § 4 voids generic authorisations, so a purpose without fields is refused.
 * A malformed registration, or a key registered twice, stops Django from starting. Whether each field exists and is personal is left to the checks below, because an `lgpd.py` may name a model declared in the `lgpd.py` of another app.
+* `criteria` holds the criteria that the processing follows, for the answer to an access request. It is optional, is not in the table, and `lgpd.W005` warns when it is missing (ADR 0009).
 * An inherited field counts for the model whose table has it, as in ADR 0002.
 
 **The `Purpose` table**

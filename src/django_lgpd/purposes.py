@@ -30,6 +30,7 @@ class Definition:
     fields: tuple[str, ...]  # As "app_label.Model.field", sorted.
     sensitive_basis: SensitiveBasis | None = None  # Required if a field is sensitive.
     texts: tuple[tuple[str, str], ...] = ()  # (version, text) shown to ask for consent.
+    criteria: str = ""  # How the data is used (art. 19, II). Empty if not declared.
 
     def __str__(self) -> str:
         return f"Purpose {self.key!r}"
@@ -58,12 +59,15 @@ def register(
     fields: Collection[str],
     sensitive_basis: SensitiveBasis | None = None,
     texts: Mapping[str, str] | None = None,
+    criteria: str = "",
 ) -> None:
     """Register a purpose, the legal basis for it, and the personal fields it uses.
 
     A purpose that uses a sensitive field also needs a basis from art. 11 in ``sensitive_basis``.
     A purpose based on consent lists in ``texts`` each version of the text shown to the data
     subject, as ``{version: text}``. Keep the old versions: the records only store a digest.
+    ``criteria`` tells the data subject which criteria the processing follows (art. 19, II). Leave
+    out trade and industrial secrets.
     """
     if not isinstance(key, str) or not KEY.fullmatch(key):
         raise ImproperlyConfigured(
@@ -96,8 +100,16 @@ def register(
             raise ImproperlyConfigured(
                 f"Purpose {key!r}: {field!r} must have the form 'app_label.Model.field'."
             )
+    if not isinstance(criteria, str):
+        raise ImproperlyConfigured(f"Purpose {key!r}: criteria must be a text, not {criteria!r}.")
     definition = Definition(
-        key, name, basis, tuple(sorted(set(fields))), sensitive_basis, _texts(key, texts)
+        key,
+        name,
+        basis,
+        tuple(sorted(set(fields))),
+        sensitive_basis,
+        _texts(key, texts),
+        criteria.strip(),
     )
     if definition.texts and not definition.uses_consent:
         raise ImproperlyConfigured(

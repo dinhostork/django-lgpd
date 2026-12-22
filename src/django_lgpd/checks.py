@@ -1,6 +1,6 @@
 """System checks for the personal data declarations and the purposes.
 
-See docs/adr/0002 and docs/adr/0005.
+See docs/adr/0002, docs/adr/0005 and docs/adr/0009.
 """
 
 from collections.abc import Collection, Iterator
@@ -25,6 +25,7 @@ def check_personal_data(app_configs: AppConfigs, **kwargs: Any) -> list[CheckMes
         *chain.from_iterable(map(_invalid_subject, _declarations(app_configs))),
         *_undeclared_models(app_configs),
         *_small_agent_with_sensitive_data(app_configs),
+        *_without_origin(app_configs),
     ]
 
 
@@ -132,11 +133,26 @@ def _small_agent_with_sensitive_data(app_configs: AppConfigs) -> Iterator[CheckM
         )
 
 
+def _without_origin(app_configs: AppConfigs) -> Iterator[CheckMessage]:
+    for declaration in _declarations(app_configs):
+        if declaration.fields and not declaration.origin:
+            yield Warning(
+                "The declaration does not say where the personal data comes from.",
+                hint=(
+                    "Add 'origin' to it, such as \"Informed by the student at enrollment\". The "
+                    "answer to an access request must state the origin of the data (art. 19, II)."
+                ),
+                obj=declaration.model,
+                id="lgpd.W004",
+            )
+
+
 def check_purposes(app_configs: AppConfigs, **kwargs: Any) -> list[CheckMessage]:
     return [
         *_invalid_references(app_configs),
         *_sensitive_without_basis(app_configs),
         *_unused_fields(app_configs),
+        *_without_criteria(app_configs),
     ]
 
 
@@ -196,6 +212,23 @@ def _unused_fields(app_configs: AppConfigs) -> Iterator[CheckMessage]:
                     obj=declaration.model,
                     id="lgpd.W003",
                 )
+
+
+def _without_criteria(app_configs: AppConfigs) -> Iterator[CheckMessage]:
+    for definition in purposes.registered():
+        models = [_resolve(reference)[0] for reference in definition.fields]
+        selected = app_configs is None or any(m and _selected(m, app_configs) for m in models)
+        if selected and not definition.criteria:
+            yield Warning(
+                "The purpose has no criteria.",
+                hint=(
+                    "Add 'criteria' to purposes.register(), with the criteria that the processing "
+                    "follows, such as how long the data is kept. The answer to an access request "
+                    "must state them (art. 19, II)."
+                ),
+                obj=definition,
+                id="lgpd.W005",
+            )
 
 
 def _resolve(reference: str) -> tuple[type[Model] | None, str, str | None]:

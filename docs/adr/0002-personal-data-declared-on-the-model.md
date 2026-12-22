@@ -59,6 +59,7 @@ personal_data.register(
 * A model adds its declaration to those of its abstract bases. If both name a field, the model decides. With plain Python inheritance, the fields of the base would be lost in silence.
 * With multi-table inheritance, each model lists only the fields of its own table, so that no value is exported or erased twice.
 * The rows of a person are read without the managers of the model, because a manager may hide rows that still hold personal data.
+* `origin` says where the data comes from, for the answer to an access request. It is optional, and `lgpd.W004` warns when it is missing (ADR 0009).
 * A malformed declaration, an unknown attribute or a second declaration of the same model stops Django from starting. The names of the fields are left to the checks below.
 
 System checks validate the declaration:
