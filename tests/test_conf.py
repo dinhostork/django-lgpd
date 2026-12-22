@@ -60,3 +60,15 @@ def test_small_agent_must_be_a_boolean(settings: Settings, value: object) -> Non
         conf.get_config()
 
     assert str(error.value) == f"LGPD['SMALL_AGENT'] must be True or False, not {value!r}."
+
+
+@pytest.mark.parametrize("value", [0, -1, "15", 1.5, True, None])
+def test_request_deadline_must_be_a_positive_integer(settings: Settings, value: object) -> None:
+    settings.LGPD = {"REQUEST_DEADLINE_DAYS": value}
+
+    with pytest.raises(ImproperlyConfigured) as error:
+        conf.get_config()
+
+    assert str(error.value) == (
+        f"LGPD['REQUEST_DEADLINE_DAYS'] must be a positive integer, not {value!r}."
+    )

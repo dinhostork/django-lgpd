@@ -25,4 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Consent records: `consent.grant()`, `consent.revoke()` and `consent.has()`. Each grant or revocation adds a `ConsentRecord` with the purpose, the version and SHA-256 of the text shown, and, when `request` is passed, the IP address and user agent. Records cannot be changed or deleted through the ORM, and each one writes an `AuditEvent`.
 - `texts` in `purposes.register()`, with each version of the text shown to ask for consent. Only for a purpose based on consent.
 - The `@consent.required()` decorator, for sync and async views. Without an active consent to the purpose, the reply is 403, or a redirect to `redirect_url`. `get_subject` finds the data subject when it is not the user.
+- Data subject requests: `subject_requests.open()` registers an access or erasure request with its due date and the source of the deadline. Access is due in 15 days (art. 19, II), or 30 for small agents. `received_at` sets when the request was made, and `requested_by` names a legal representative.
+- `SubjectRequest.refuse()`, which requires a reason (art. 18, § 4), and `subject_requests.overdue()`, which lists the open requests past their due date. Opening and refusing write an `AuditEvent`.
+- The `REQUEST_DEADLINE_DAYS` key of the `LGPD` setting, 15 by default, for requests without a deadline in the law, such as erasure.
 - The `consent_granted` and `consent_revoked` signals in `django_lgpd.signals`, sent after the transaction commits.

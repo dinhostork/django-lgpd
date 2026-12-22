@@ -32,7 +32,7 @@ LGPD = {"SMALL_AGENT": True}
 ```
 
 * `SMALL_AGENT` is `False` by default. A value other than `True` or `False` stops Django from starting.
-* With `True`, the deadlines of the requests will follow arts. 14 and 15 of the resolution (issue #10).
+* With `True`, an access request is due in 30 days instead of 15, under art. 14, III of the resolution. The other kinds have no legal deadline to double (ADR 0008).
 * `lgpd.W002` warns when `SMALL_AGENT` is `True` and a declaration has a sensitive field. The hint explains that sensitive data is high risk when it comes with large scale or a significant effect on the rights of the data subjects, and that high-risk processing loses the differentiated treatment, including the doubled deadlines.
 * The package does not check the revenue limits of art. 3, II and III, the general criteria of art. 4, I, or the other specific criteria of art. 4, II. Data of children will raise `lgpd.W002` too once models can be marked as holding it (#57, in 0.2). Whether the mark also covers adolescents is still open in #57.
 

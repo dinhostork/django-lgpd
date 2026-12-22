@@ -22,13 +22,15 @@ class Action(StrEnum):
     PURPOSE_REACTIVATED = "purpose.reactivated"
     CONSENT_GRANTED = "consent.granted"
     CONSENT_REVOKED = "consent.revoked"
+    REQUEST_OPENED = "request.opened"
+    REQUEST_REFUSED = "request.refused"
 
 
 def record(
     action: Action,
     *,
     actor: models.Model | None = None,
-    subject: models.Model | None = None,
+    subject: models.Model | str | None = None,
     model: str = "",
     object_id: str = "",
     fields: Collection[str] = (),
@@ -38,9 +40,9 @@ def record(
 ) -> Any:
     """Write one event, in the transaction of the action it records.
 
-    ``actor`` and ``subject`` are stored by primary key. ``details`` must not hold the values
-    of personal data, only names and metadata. ``apps`` is the state of the migrations when
-    called after ``migrate``.
+    ``actor`` and ``subject`` are stored by primary key. ``subject`` may be the key itself, as text.
+    ``details`` must not hold the values of personal data, only names and metadata. ``apps`` is
+    the state of the migrations when called after ``migrate``.
     """
     if not isinstance(action, Action):
         raise TypeError(f"action must be an Action, not {action!r}.")
@@ -53,7 +55,7 @@ def record(
     return event_model._default_manager.db_manager(using).create(
         action=action.value,
         actor="" if actor is None else str(actor.pk),
-        subject="" if subject is None else str(subject.pk),
+        subject=str(subject.pk) if isinstance(subject, models.Model) else subject or "",
         model=model,
         object_id=object_id,
         fields=sorted(fields),
