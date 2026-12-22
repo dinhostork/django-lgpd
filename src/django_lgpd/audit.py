@@ -24,6 +24,7 @@ class Action(StrEnum):
     CONSENT_REVOKED = "consent.revoked"
     REQUEST_OPENED = "request.opened"
     REQUEST_REFUSED = "request.refused"
+    REQUEST_FULFILLED = "request.fulfilled"
 
 
 def record(

@@ -13,7 +13,7 @@ from django.utils.module_loading import autodiscover_modules
 from django_lgpd.anon import Anonymizer, Sensitive
 from django_lgpd.conf import get_subject_label
 
-ATTRIBUTES = {"subject", "fields", "not_personal"}
+ATTRIBUTES = {"subject", "fields", "not_personal", "origin"}
 
 
 # Compared by identity: there is one declaration for each model.
@@ -26,6 +26,7 @@ class Declaration:
     fields: Mapping[str, Anonymizer]
     sensitive: frozenset[str]
     not_personal: frozenset[str]
+    origin: str = ""  # Where the data comes from (art. 19, II). Empty if not declared.
 
     def rows_for(self, person: Model) -> QuerySet[Any]:
         """Return the rows of this model that belong to one person, and to nobody else."""
@@ -73,15 +74,19 @@ def register(
     subject: str,
     fields: Mapping[str, Anonymizer | Sensitive],
     not_personal: Collection[str] = (),
+    origin: str = "",
 ) -> None:
-    """Declare the personal data of a model that the project cannot edit."""
+    """Declare the personal data of a model that the project cannot edit.
+
+    ``origin`` tells the data subject where the data comes from (art. 19, II).
+    """
     model = _get_model(model)
     if model._meta.proxy:
         raise ImproperlyConfigured(_proxy_error(model))
     if model in _registered or _layers(model):
         raise ImproperlyConfigured(f"{model._meta.label} already declares its personal data.")
     attributes = {"subject": subject, "fields": fields, "not_personal": not_personal}
-    _registered[model] = _build(model, subject, [attributes])
+    _registered[model] = _build(model, subject, origin, [attributes])
 
 
 def declarations() -> tuple[Declaration, ...]:
@@ -137,9 +142,9 @@ def load() -> None:
             if own:
                 raise ImproperlyConfigured(_proxy_error(model))
         elif layers:
-            subjects = [vars(layer)["subject"] for layer in layers if "subject" in vars(layer)]
-            subject = subjects[-1] if subjects else None
-            _declared[model] = _build(model, subject, map(_attributes, own))
+            subject = _newest(layers, "subject", None)
+            origin = _newest(layers, "origin", "")
+            _declared[model] = _build(model, subject, origin, map(_attributes, own))
     autodiscover_modules("lgpd")
 
 
@@ -170,6 +175,11 @@ def _layers(model: type[Model]) -> list[type]:
     return layers
 
 
+def _newest(layers: list[type], name: str, default: object) -> object:
+    """Return an attribute that a model inherits from its bases, unlike the fields."""
+    return next((vars(layer)[name] for layer in reversed(layers) if name in vars(layer)), default)
+
+
 def _concrete_parents(model: type[Model]) -> list[type[Model]]:
     return [
         base
@@ -182,7 +192,9 @@ def _attributes(layer: type) -> dict[str, Any]:
     return {name: value for name, value in vars(layer).items() if not name.startswith("__")}
 
 
-def _build(model: type[Model], subject: object, layers: Iterable[Mapping[str, Any]]) -> Declaration:
+def _build(
+    model: type[Model], subject: object, origin: object, layers: Iterable[Mapping[str, Any]]
+) -> Declaration:
     """Merge the layers. The newest one that names a field decides its classification."""
     label = model._meta.label
     fields: dict[str, Anonymizer] = {}
@@ -218,6 +230,8 @@ def _build(model: type[Model], subject: object, layers: Iterable[Mapping[str, An
     # Last, because a misspelled attribute is the likely reason for a missing subject.
     if not isinstance(subject, str) or not subject:
         raise ImproperlyConfigured(f"{label}: subject must be a path, such as 'user'.")
+    if not isinstance(origin, str):
+        raise ImproperlyConfigured(f"{label}: origin must be a text, not {origin!r}.")
     # Django removes a field inherited from an abstract base when the model sets it to None.
     removed = {name for name in {*fields, *not_personal} if getattr(model, name, ...) is None}
     return Declaration(
@@ -226,4 +240,5 @@ def _build(model: type[Model], subject: object, layers: Iterable[Mapping[str, An
         fields=MappingProxyType({k: v for k, v in fields.items() if k not in removed}),
         sensitive=frozenset(sensitive - removed),
         not_personal=frozenset(not_personal - removed),
+        origin=origin.strip(),
     )

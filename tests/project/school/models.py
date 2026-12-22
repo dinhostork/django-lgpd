@@ -24,6 +24,7 @@ class Student(Person):
 
     class PersonalData:
         subject = "user"
+        origin = "Informed by the family at enrollment."
         fields = {"disability": Sensitive(anonymizers.TEXT)}
 
 
@@ -59,5 +60,6 @@ class Grade(models.Model):
 
     class PersonalData:
         subject = "enrollment__student__user"
+        origin = "Written by the teacher."
         fields = {"comment": anonymizers.TEXT}
         not_personal = ["deleted"]

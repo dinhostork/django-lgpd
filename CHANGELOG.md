@@ -27,5 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The `@consent.required()` decorator, for sync and async views. Without an active consent to the purpose, the reply is 403, or a redirect to `redirect_url`. `get_subject` finds the data subject when it is not the user.
 - Data subject requests: `subject_requests.open()` registers an access or erasure request with its due date and the source of the deadline. Access is due in 15 days (art. 19, II), or 30 for small agents. `received_at` sets when the request was made, and `requested_by` names a legal representative.
 - `SubjectRequest.refuse()`, which requires a reason (art. 18, § 4), and `subject_requests.overdue()`, which lists the open requests past their due date. Opening and refusing write an `AuditEvent`.
+- `subject_requests.summary()`, which returns at once the kinds of data that exist about a person, without the values (art. 19, I).
+- `SubjectRequest.fulfil()`, which closes an access request and returns an `AccessReport` with the data, its origin, the purposes, the legal bases and the criteria (art. 19, II), or says that there is no record. The report is not stored. It writes an `AuditEvent` with the names of the fields, never the values.
+- `origin` in the personal data declaration and `criteria` in `purposes.register()`, for the access report. `lgpd.W004` and `lgpd.W005` warn when they are missing.
 - The `REQUEST_DEADLINE_DAYS` key of the `LGPD` setting, 15 by default, for requests without a deadline in the law, such as erasure.
 - The `consent_granted` and `consent_revoked` signals in `django_lgpd.signals`, sent after the transaction commits.

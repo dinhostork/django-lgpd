@@ -6,7 +6,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from django_lgpd import subject_requests
+from django_lgpd import reports, subject_requests
 from django_lgpd.bases import LegalBasis, SensitiveBasis
 from django_lgpd.exceptions import AppendOnlyError
 
@@ -171,6 +171,7 @@ class SubjectRequest(models.Model):
     class Status(models.TextChoices):
         OPEN = "open", _("open")
         REFUSED = "refused", _("refused")
+        FULFILLED = "fulfilled", _("fulfilled")
 
     created_at = models.DateTimeField(_("created at"), default=timezone.now, editable=False)
     # When the data subject made the request, which may be before it was registered here.
@@ -208,3 +209,16 @@ class SubjectRequest(models.Model):
         ``RequestClosedError`` if the request is no longer open.
         """
         subject_requests._refuse(self, reason, request)
+
+    def fulfil(self, *, request: HttpRequest | None = None) -> reports.AccessReport:
+        """Close an access request, and return the statement to deliver to the data subject.
+
+        The report is not stored. Deliver it in the same transaction, so that the request stays
+        open if the delivery fails::
+
+            with transaction.atomic():
+                send(subject_request.fulfil(request=request))
+
+        Raise ``RequestClosedError`` if the request is no longer open.
+        """
+        return subject_requests._fulfil(self, request)

@@ -4,6 +4,7 @@ from school import anonymizers
 personal_data.register(
     "auth.User",
     subject="self",
+    origin="Informed by the person when the account was created.",
     fields={
         "username": anonymizers.NAME,
         "first_name": anonymizers.NAME,
@@ -27,6 +28,7 @@ purposes.register(
     "account",
     name="User account",
     basis=LegalBasis.CONTRACT,
+    criteria="Kept while the account exists.",
     fields=[
         "auth.User.username",
         "auth.User.first_name",
@@ -40,6 +42,7 @@ purposes.register(
     "enrollment",
     name="School enrollment and grades",
     basis=LegalBasis.LEGAL_OBLIGATION,
+    criteria="Kept for as long as the education authority requires.",
     fields=["school.Student.cpf", "school.Scholar.reason", "school.Grade.comment"],
 )
 purposes.register(
@@ -47,12 +50,14 @@ purposes.register(
     name="Special education support",
     basis=LegalBasis.LEGAL_OBLIGATION,
     sensitive_basis=SensitiveBasis.LEGAL_OBLIGATION,
+    criteria="Read only by the support teachers.",
     fields=["school.Student.disability"],
 )
 purposes.register(
     "school-news",
     name="School news by email",
     basis=LegalBasis.CONSENT,
+    criteria="Used only while the consent is active.",
     fields=["auth.User.email", "auth.User.first_name"],
     texts={
         "2026-11": "I want to receive the school news by email.",

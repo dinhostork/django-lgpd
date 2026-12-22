@@ -40,6 +40,7 @@ We chose "The deadline of the law where there is one, and a setting for the rest
 * `requested_by` is free text with the legal representative, who may have no account in the project. The project checks that they may represent the person.
 * `refuse()` requires a reason, stores it and closes the request. Sending the answer is up to the project. Refusing a request that is no longer open raises `RequestClosedError`.
 * The data subject is stored by primary key, as text, without a database constraint, for the reasons in ADR 0003.
+* `fulfil()` closes an access request and returns the statement (ADR 0009).
 * Opening and refusing write `request.opened` and `request.refused` to the audit trail in the same transaction (ADR 0007). The events hold neither the reason nor the representative, which may be personal data.
 
 ### Consequences
