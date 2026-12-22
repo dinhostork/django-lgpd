@@ -8,7 +8,7 @@ decision-makers: dinhostork
 
 ## Context and Problem Statement
 
-The controller has to show which measures it took to comply with the law. The package registers purposes, and will record consent, open requests and erase data. Each of these actions should leave evidence of what was done, when and by whom. How do we record the actions of the package so that the evidence does not itself become a store of personal data, and so that it cannot be edited through the application?
+The controller has to show which measures it took to comply with the law. The package registers purposes, records consent and opens requests, and will erase data. Each of these actions should leave evidence of what was done, when and by whom. How do we record the actions of the package so that the evidence does not itself become a store of personal data, and so that it cannot be edited through the application?
 
 ## Decision Drivers
 
@@ -53,7 +53,7 @@ We chose "One append-only `AuditEvent` table, written by the package in the tran
 
 `migrate` writes one event for each `Purpose` row it creates, changes, deactivates or reactivates (`purpose.created`, `purpose.changed`, `purpose.deactivated`, `purpose.reactivated`), in the transaction that changes the row. `details` holds the old and new name, legal bases, fields and `active`, with `old` empty for a new purpose. If the event cannot be written, the row is not changed. If a router keeps `AuditEvent` out of a database, the purposes are not synchronised there, so that no change goes unrecorded. A project that upgrades gets no event for the purposes it already has: the trail starts with the first change after the upgrade.
 
-Each grant and revocation of consent writes `consent.granted` or `consent.revoked`, with the purpose and text version in `details` and the logged-in user, if any, as `actor` (ADR 0003). Requests (#10) and erasure (#16) write their events when those issues are done.
+Each grant and revocation of consent writes `consent.granted` or `consent.revoked`, with the purpose and text version in `details` and the logged-in user, if any, as `actor` (ADR 0003). Opening and refusing a request write `request.opened` and `request.refused`, with the kind of the request in `details`, and the due date and its source when it is opened (ADR 0008). Fulfilling a request (#11) and erasure (#16) write their events when those issues are done.
 
 ### Consequences
 

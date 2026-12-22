@@ -2,9 +2,11 @@ from collections.abc import Iterable
 from typing import Any, NoReturn, TypeVar
 
 from django.db import models
+from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from django_lgpd import subject_requests
 from django_lgpd.bases import LegalBasis, SensitiveBasis
 from django_lgpd.exceptions import AppendOnlyError
 
@@ -158,3 +160,51 @@ class ConsentRecord(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.action} {self.purpose} {self.subject}"
+
+
+class SubjectRequest(models.Model):
+    """A request from a data subject, with its due date. See docs/adr/0008.
+
+    Open it with ``subject_requests.open()``, which also writes the audit event.
+    """
+
+    class Status(models.TextChoices):
+        OPEN = "open", _("open")
+        REFUSED = "refused", _("refused")
+
+    created_at = models.DateTimeField(_("created at"), default=timezone.now, editable=False)
+    # When the data subject made the request, which may be before it was registered here.
+    received_at = models.DateTimeField(_("received at"), default=timezone.now)
+    kind = models.CharField(_("kind"), max_length=30, choices=subject_requests.RequestKind.choices)
+    status = models.CharField(
+        _("status"), max_length=10, choices=Status.choices, default=Status.OPEN
+    )
+    # The primary key as text, without a database constraint: the request outlives the person.
+    subject = models.CharField(_("data subject"), max_length=255)
+    # The legal representative, who may have no account. Empty: the data subject.
+    requested_by = models.TextField(_("requested by"), blank=True)
+    # Both are set when the request is opened. A change in the settings does not move them.
+    due_at = models.DateTimeField(_("due at"))
+    deadline_source = models.CharField(_("source of the deadline"), max_length=100)
+    closed_at = models.DateTimeField(_("closed at"), null=True, blank=True)
+    refusal_reason = models.TextField(_("reason for the refusal"), blank=True)
+
+    class Meta:
+        ordering = ("due_at", "id")
+        indexes = (
+            models.Index(fields=("status", "due_at"), name="lgpd_request_due_idx"),
+            models.Index(fields=("subject",), name="lgpd_request_subject_idx"),
+        )
+        verbose_name = _("data subject request")
+        verbose_name_plural = _("data subject requests")
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.subject} {self.status}"
+
+    def refuse(self, reason: str, *, request: HttpRequest | None = None) -> None:
+        """Close the request without fulfilling it, and store the reason (art. 18, § 4).
+
+        Sending the reason to the data subject is up to the project. Raise
+        ``RequestClosedError`` if the request is no longer open.
+        """
+        subject_requests._refuse(self, reason, request)
