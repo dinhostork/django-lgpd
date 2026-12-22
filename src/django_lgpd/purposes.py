@@ -2,7 +2,7 @@
 
 import re
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any, TextIO
 
@@ -16,6 +16,7 @@ from django_lgpd.bases import LegalBasis, SensitiveBasis
 
 KEY = re.compile(r"[-a-zA-Z0-9_]{1,100}")
 FIELD = re.compile(r"[^.\s]+\.[^.\s]+\.[^.\s]+")
+VERSION = re.compile(r"[-._a-zA-Z0-9]{1,50}")
 NAME_LENGTH = 200
 
 
@@ -28,9 +29,22 @@ class Definition:
     basis: LegalBasis
     fields: tuple[str, ...]  # As "app_label.Model.field", sorted.
     sensitive_basis: SensitiveBasis | None = None  # Required if a field is sensitive.
+    texts: tuple[tuple[str, str], ...] = ()  # (version, text) shown to ask for consent.
 
     def __str__(self) -> str:
         return f"Purpose {self.key!r}"
+
+    @property
+    def uses_consent(self) -> bool:
+        """Whether consent is the basis, from art. 7, I or art. 11, I."""
+        return self.basis == LegalBasis.CONSENT or self.sensitive_basis == SensitiveBasis.CONSENT
+
+    def text(self, version: str) -> str:
+        """Return the text of a version. Raise ``LookupError`` if it is not registered."""
+        for registered, text in self.texts:
+            if registered == version:
+                return text
+        raise LookupError(f"{self}: the text version {version!r} is not registered.")
 
 
 _registry: dict[str, Definition] = {}
@@ -43,10 +57,13 @@ def register(
     basis: LegalBasis,
     fields: Collection[str],
     sensitive_basis: SensitiveBasis | None = None,
+    texts: Mapping[str, str] | None = None,
 ) -> None:
     """Register a purpose, the legal basis for it, and the personal fields it uses.
 
     A purpose that uses a sensitive field also needs a basis from art. 11 in ``sensitive_basis``.
+    A purpose based on consent lists in ``texts`` each version of the text shown to the data
+    subject, as ``{version: text}``. Keep the old versions: the records only store a digest.
     """
     if not isinstance(key, str) or not KEY.fullmatch(key):
         raise ImproperlyConfigured(
@@ -79,7 +96,35 @@ def register(
             raise ImproperlyConfigured(
                 f"Purpose {key!r}: {field!r} must have the form 'app_label.Model.field'."
             )
-    _registry[key] = Definition(key, name, basis, tuple(sorted(set(fields))), sensitive_basis)
+    definition = Definition(
+        key, name, basis, tuple(sorted(set(fields))), sensitive_basis, _texts(key, texts)
+    )
+    if definition.texts and not definition.uses_consent:
+        raise ImproperlyConfigured(
+            f"Purpose {key!r}: texts are only for a purpose based on consent "
+            "(LegalBasis.CONSENT or SensitiveBasis.CONSENT)."
+        )
+    _registry[key] = definition
+
+
+def _texts(key: str, texts: Mapping[str, str] | None) -> tuple[tuple[str, str], ...]:
+    if texts is None:
+        return ()
+    if not isinstance(texts, Mapping):
+        raise ImproperlyConfigured(
+            f"Purpose {key!r}: texts must be a dictionary of version and text."
+        )
+    for version, text in texts.items():
+        if not isinstance(version, str) or not VERSION.fullmatch(version):
+            raise ImproperlyConfigured(
+                f"Purpose {key!r}: the text version {version!r} must have 1 to 50 letters, "
+                "digits, dots, hyphens or underscores."
+            )
+        if not isinstance(text, str) or not text.strip():
+            raise ImproperlyConfigured(
+                f"Purpose {key!r}: the text of version {version!r} must not be empty."
+            )
+    return tuple(sorted(texts.items()))
 
 
 def get(key: str) -> Definition:

@@ -86,6 +86,7 @@ def test_purposes_in_lgpd_py_are_discovered() -> None:
         "account",
         "enrollment",
         "special-education",
+        "school-news",
     ]
     definition = purposes.get("enrollment")
     assert definition.basis is LegalBasis.LEGAL_OBLIGATION
@@ -191,6 +192,72 @@ def test_invalid_fields(fields: Any, message: str) -> None:
         register(fields=fields)
 
 
+# Texts of consent
+
+
+@pytest.mark.usefixtures("registry")
+def test_register_texts_of_consent() -> None:
+    register(texts={"2026-12": "Second text.", "2026-01.a_b": "First text."})
+
+    definition = purposes.get("newsletter")
+    assert definition.uses_consent is True
+    assert definition.texts == (("2026-01.a_b", "First text."), ("2026-12", "Second text."))
+    assert definition.text("2026-12") == "Second text."
+    with pytest.raises(
+        LookupError, match=r"Purpose 'newsletter': the text version '2027' is not registered\."
+    ):
+        definition.text("2027")
+
+
+@pytest.mark.usefixtures("registry")
+def test_texts_for_consent_given_for_sensitive_data() -> None:
+    register(
+        basis=LegalBasis.VITAL_INTEREST,
+        sensitive_basis=SensitiveBasis.CONSENT,
+        texts={"1": "I agree."},
+    )
+    assert purposes.get("newsletter").uses_consent is True
+
+
+@pytest.mark.usefixtures("registry")
+def test_purpose_without_texts() -> None:
+    register()
+    assert purposes.get("newsletter").texts == ()
+    register("account-2", basis=LegalBasis.CONTRACT)
+    assert purposes.get("account-2").uses_consent is False
+
+
+@pytest.mark.usefixtures("registry")
+def test_texts_only_for_a_purpose_based_on_consent() -> None:
+    with pytest.raises(
+        ImproperlyConfigured,
+        match=r"Purpose 'newsletter': texts are only for a purpose based on consent",
+    ):
+        register(basis=LegalBasis.CONTRACT, texts={"1": "I agree."})
+    with pytest.raises(LookupError):
+        purposes.get("newsletter")
+
+
+@pytest.mark.usefixtures("registry")
+@pytest.mark.parametrize(
+    ("texts", "message"),
+    [
+        (["I agree."], "texts must be a dictionary of version and text"),
+        ("I agree.", "texts must be a dictionary of version and text"),
+        ({"": "I agree."}, "the text version '' must have 1 to 50 letters"),
+        ({"v 1": "I agree."}, "the text version 'v 1' must have"),
+        ({"v" * 51: "I agree."}, "must have 1 to 50 letters"),
+        ({1: "I agree."}, "the text version 1 must have"),
+        ({"1": ""}, "the text of version '1' must not be empty"),
+        ({"1": "  "}, "the text of version '1' must not be empty"),
+        ({"1": None}, "the text of version '1' must not be empty"),
+    ],
+)
+def test_invalid_texts(texts: Any, message: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match=message):
+        register(texts=texts)
+
+
 # Synchronisation with the Purpose table
 
 
@@ -223,6 +290,12 @@ def test_migrate_creates_the_purposes() -> None:
             ["school.Student.disability"],
             True,
         ),
+        "school-news": (
+            "School news by email",
+            "consent",
+            ["auth.User.email", "auth.User.first_name"],
+            True,
+        ),
     }
     assert str(Purpose.objects.get(key="account")) == "User account"
     sensitive_bases = dict(Purpose.objects.values_list("key", "sensitive_basis"))
@@ -230,6 +303,7 @@ def test_migrate_creates_the_purposes() -> None:
         "account": "",
         "enrollment": "",
         "special-education": "legal_obligation",
+        "school-news": "",
     }
 
 
@@ -258,7 +332,7 @@ def test_migrate_updates_the_table_and_deactivates_removed_purposes() -> None:
         False,
     )
     assert Purpose.objects.get(key="special-education").updated_at > removed.updated_at
-    assert Purpose.objects.count() == 4
+    assert Purpose.objects.count() == 5
 
 
 @pytest.mark.django_db
@@ -368,6 +442,7 @@ def test_migrate_records_the_purposes_it_created() -> None:
     assert sorted(created.values_list("object_id", flat=True)) == [
         "account",
         "enrollment",
+        "school-news",
         "special-education",
     ]
     assert created.get(object_id="special-education").details == {

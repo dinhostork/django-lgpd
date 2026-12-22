@@ -33,7 +33,7 @@ We chose "One append-only `AuditEvent` table, written by the package in the tran
 |---|---|
 | `created_at` | When the action happened |
 | `action` | What happened, such as `purpose.changed` |
-| `actor` | Primary key of the user who acted, as text. Empty when the package acted on its own, as in `migrate` |
+| `actor` | Primary key of the user who acted, as text. Empty when no user is known, as in `migrate` or for an anonymous visitor |
 | `subject` | Primary key of the data subject, as text. Empty when there is none, as for purposes |
 | `model`, `object_id` | The object acted on, such as `lgpd_django.Purpose` and the key of the purpose |
 | `fields` | Names of the personal fields whose data the action read or changed, as `app_label.Model.field` |
@@ -53,7 +53,7 @@ We chose "One append-only `AuditEvent` table, written by the package in the tran
 
 `migrate` writes one event for each `Purpose` row it creates, changes, deactivates or reactivates (`purpose.created`, `purpose.changed`, `purpose.deactivated`, `purpose.reactivated`), in the transaction that changes the row. `details` holds the old and new name, legal bases, fields and `active`, with `old` empty for a new purpose. If the event cannot be written, the row is not changed. If a router keeps `AuditEvent` out of a database, the purposes are not synchronised there, so that no change goes unrecorded. A project that upgrades gets no event for the purposes it already has: the trail starts with the first change after the upgrade.
 
-The actions of consent (#8), requests (#10) and erasure (#16) write their events when those issues are done.
+Each grant and revocation of consent writes `consent.granted` or `consent.revoked`, with the purpose and text version in `details` and the logged-in user, if any, as `actor` (ADR 0003). Requests (#10) and erasure (#16) write their events when those issues are done.
 
 ### Consequences
 

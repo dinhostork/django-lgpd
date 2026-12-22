@@ -29,16 +29,9 @@ class Declaration:
 
     def rows_for(self, person: Model) -> QuerySet[Any]:
         """Return the rows of this model that belong to one person, and to nobody else."""
-        subject_model = get_subject_model()
-        if not isinstance(person, subject_model):
-            raise TypeError(
-                f"Expected an instance of {subject_model._meta.label}, not {type(person).__name__}."
-            )
-        key = subject_model._meta.pk.name
-        value = getattr(person, subject_model._meta.pk.attname)
-        if value is None:
-            # Django would look for NULL, and find rows that are linked to nobody.
-            raise ValueError("The person has no primary key: not saved yet, or already deleted.")
+        # Without a primary key, Django would look for NULL and find rows linked to nobody.
+        value = _subject_pk(person)
+        key = get_subject_model()._meta.pk.name
         problem = self.subject_problem()
         if problem:
             raise ImproperlyConfigured(f"{self.model._meta.label}: {problem}")
@@ -117,6 +110,19 @@ def get_subject_model() -> type[Model]:
         ) from error
     concrete: type[Model] = model._meta.concrete_model or model
     return concrete
+
+
+def _subject_pk(person: Model) -> Any:
+    """Return the primary key of a data subject, after checking that it is one."""
+    subject_model = get_subject_model()
+    if not isinstance(person, subject_model):
+        raise TypeError(
+            f"Expected an instance of {subject_model._meta.label}, not {type(person).__name__}."
+        )
+    value = getattr(person, subject_model._meta.pk.attname)
+    if value is None:
+        raise ValueError("The person has no primary key: not saved yet, or already deleted.")
+    return value
 
 
 def load() -> None:
