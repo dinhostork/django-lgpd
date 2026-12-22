@@ -49,3 +49,13 @@ purposes.register(
     sensitive_basis=SensitiveBasis.LEGAL_OBLIGATION,
     fields=["school.Student.disability"],
 )
+purposes.register(
+    "school-news",
+    name="School news by email",
+    basis=LegalBasis.CONSENT,
+    fields=["auth.User.email", "auth.User.first_name"],
+    texts={
+        "2026-11": "I want to receive the school news by email.",
+        "2026-12": "I want to receive the school news and event invitations by email.",
+    },
+)

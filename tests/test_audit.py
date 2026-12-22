@@ -129,7 +129,9 @@ def test_existing_event_cannot_change(change: Callable[[AuditEvent], object]) ->
     event = record()
     event.action = "purpose.deactivated"
 
-    with pytest.raises(AppendOnlyError, match=r"Audit events cannot be (changed|deleted)\."):
+    with pytest.raises(
+        AppendOnlyError, match=r"Audit events cannot be (changed|deleted), only added\."
+    ):
         change(event)
 
     assert AuditEvent.objects.get(pk=event.pk).action == "purpose.created"

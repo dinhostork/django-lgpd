@@ -20,6 +20,8 @@ class Action(StrEnum):
     PURPOSE_CHANGED = "purpose.changed"
     PURPOSE_DEACTIVATED = "purpose.deactivated"
     PURPOSE_REACTIVATED = "purpose.reactivated"
+    CONSENT_GRANTED = "consent.granted"
+    CONSENT_REVOKED = "consent.revoked"
 
 
 def record(

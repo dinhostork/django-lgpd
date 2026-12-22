@@ -22,3 +22,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The `LGPD` setting. Django does not start if it has an unknown key, and the error names the key.
 - The `AuditEvent` table, an append-only audit trail. Each event names the action, the actor, the data subject, the object and the fields, never the values of personal data. Changing or deleting an event through the ORM raises `django_lgpd.exceptions.AppendOnlyError`.
 - `migrate` writes an `AuditEvent` for each purpose it creates, changes, deactivates or reactivates, with the old and new values, in the same transaction.
+- Consent records: `consent.grant()`, `consent.revoke()` and `consent.has()`. Each grant or revocation adds a `ConsentRecord` with the purpose, the version and SHA-256 of the text shown, and, when `request` is passed, the IP address and user agent. Records cannot be changed or deleted through the ORM, and each one writes an `AuditEvent`.
+- `texts` in `purposes.register()`, with each version of the text shown to ask for consent. Only for a purpose based on consent.
+- The `consent_granted` and `consent_revoked` signals in `django_lgpd.signals`, sent after the transaction commits.
