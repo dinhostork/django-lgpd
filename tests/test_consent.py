@@ -3,10 +3,13 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from asgiref.sync import async_to_sync, iscoroutinefunction
 from django.contrib.auth.models import AnonymousUser, User
+from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, IntegrityError, transaction
-from django.http import HttpRequest
-from django.test import RequestFactory
+from django.http import HttpRequest, HttpResponse
+from django.test import Client, RequestFactory
+from django.views import View
 
 from django_lgpd import LegalBasis, SensitiveBasis, audit, consent, purposes, signals
 from django_lgpd.exceptions import AppendOnlyError
@@ -357,3 +360,124 @@ def test_no_record_if_the_event_fails(person: User, monkeypatch: pytest.MonkeyPa
         grant(person)
 
     assert records(person) == []
+
+
+# Required in a view
+
+
+def news(request: HttpRequest, page: int = 1) -> HttpResponse:
+    """Show the news."""
+    return HttpResponse(f"Page {page}")
+
+
+async def async_news(request: HttpRequest, page: int = 1) -> HttpResponse:
+    """Show the news."""
+    return HttpResponse(f"Page {page}")
+
+
+@pytest.fixture(params=[news, async_news], ids=["sync", "async"])
+def call(request: pytest.FixtureRequest) -> Callable[..., HttpResponse]:
+    """Decorate a view, call it as a user, and return the response."""
+    view = request.param
+
+    def call(user: Any, *args: Any, purpose: str = "school-news", **options: Any) -> Any:
+        decorated = consent.required(purpose, **options)(view)
+        assert iscoroutinefunction(decorated) is iscoroutinefunction(view)
+        assert (decorated.__name__, decorated.__doc__) == (view.__name__, "Show the news.")
+        http_request = RequestFactory().get("/news/?page=2&order=date")
+        http_request.user = user
+        run = async_to_sync(decorated) if iscoroutinefunction(view) else decorated
+        return run(http_request, *args)
+
+    return call
+
+
+def test_view_runs_with_consent(person: User, call: Callable[..., HttpResponse]) -> None:
+    grant(person)
+    assert call(person, 3).content == b"Page 3"
+
+
+def test_view_refused_without_consent(person: User, call: Callable[..., HttpResponse]) -> None:
+    with pytest.raises(PermissionDenied, match=r"Consent to 'school-news' is required\."):
+        call(person)
+
+
+def test_view_refused_after_revocation(person: User, call: Callable[..., HttpResponse]) -> None:
+    grant(person)
+    consent.revoke(person, "school-news")
+    with pytest.raises(PermissionDenied):
+        call(person)
+
+
+def test_view_refused_to_an_anonymous_user(call: Callable[..., HttpResponse]) -> None:
+    with pytest.raises(PermissionDenied):
+        call(AnonymousUser())
+
+
+def test_refusal_is_a_403() -> None:
+    assert Client().get("/news/").status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("redirect_url", "location"),
+    [
+        ("/consent/", "/consent/?next=/news/%3Fpage%3D2%26order%3Ddate"),
+        ("news-consent", "/consent/news/?next=/news/%3Fpage%3D2%26order%3Ddate"),
+        ("/consent/?a=1", "/consent/?a=1&next=/news/%3Fpage%3D2%26order%3Ddate"),
+        (
+            "https://id.example.com/consent",
+            "https://id.example.com/consent"
+            "?next=http%3A//testserver/news/%3Fpage%3D2%26order%3Ddate",
+        ),
+    ],
+)
+def test_redirect_without_consent(
+    person: User, call: Callable[..., HttpResponse], redirect_url: str, location: str
+) -> None:
+    response = call(person, redirect_url=redirect_url)
+    assert (response.status_code, response["Location"]) == (302, location)
+
+    grant(person)
+    assert call(person, redirect_url=redirect_url).status_code == 200
+
+
+def test_view_with_another_subject(person: User, call: Callable[..., HttpResponse]) -> None:
+    grant(person)
+    other = User.objects.create(username="bia")
+    # A query, which an async view cannot run outside of a thread.
+    response = call(other, get_subject=lambda request: User.objects.get(username="ana"))
+    assert response.status_code == 200
+    with pytest.raises(PermissionDenied):
+        call(person, get_subject=lambda request: None)
+
+
+@pytest.mark.parametrize(("purpose", "error"), [("unknown", LookupError), ("account", ValueError)])
+def test_view_that_requires_an_invalid_purpose(
+    person: User, call: Callable[..., HttpResponse], purpose: str, error: type[Exception]
+) -> None:
+    with pytest.raises(error, match=purpose):
+        call(person, purpose=purpose)
+
+
+class NewsView(View):
+    def get(self, request: HttpRequest) -> HttpResponse:
+        return HttpResponse("The news")
+
+
+class AsyncNewsView(View):
+    async def get(self, request: HttpRequest) -> HttpResponse:
+        return HttpResponse("The news")
+
+
+@pytest.mark.parametrize("view_class", [NewsView, AsyncNewsView])
+def test_class_based_view(person: User, view_class: type[View]) -> None:
+    view: Any = consent.required("school-news")(view_class.as_view())
+    if iscoroutinefunction(view):
+        view = async_to_sync(view)
+    request = RequestFactory().get("/news/")
+    request.user = person
+    with pytest.raises(PermissionDenied):
+        view(request)
+
+    grant(person)
+    assert view(request).content == b"The news"
