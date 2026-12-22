@@ -2,17 +2,25 @@
 
 import hashlib
 import ipaddress
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
+from functools import wraps
+from typing import TYPE_CHECKING, Any, TypeVar, cast
+from urllib.parse import urlsplit, urlunsplit
 
+from asgiref.sync import iscoroutinefunction, sync_to_async
+from django.core.exceptions import PermissionDenied
 from django.db import models, router, transaction
 from django.dispatch import Signal
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponseRedirect, QueryDict
+from django.shortcuts import resolve_url
 
 from django_lgpd import audit, purposes, signals
 from django_lgpd.personal_data import _subject_pk
 
 if TYPE_CHECKING:
     from django_lgpd.models import ConsentRecord
+
+_View = TypeVar("_View", bound=Callable[..., Any])
 
 
 def grant(
@@ -29,12 +37,7 @@ def grant(
     """
     from django_lgpd.models import ConsentRecord
 
-    definition = purposes.get(purpose)
-    if not definition.uses_consent:
-        raise ValueError(
-            f"{definition} is not based on consent: its basis is {definition.basis.value!r}."
-        )
-    text = definition.text(text_version)
+    text = _based_on_consent(purpose).text(text_version)
     return _write(
         subject,
         purpose,
@@ -74,6 +77,76 @@ def has(subject: models.Model, purpose: str) -> bool:
         .first()
     )
     return latest == ConsentRecord.Action.GRANTED
+
+
+def required(
+    purpose: str,
+    *,
+    redirect_url: str | None = None,
+    get_subject: Callable[[HttpRequest], models.Model | None] | None = None,
+) -> Callable[[_View], _View]:
+    """Run a view, sync or async, only if the data subject has an active consent to a purpose.
+
+    Otherwise raise ``PermissionDenied``, or redirect to ``redirect_url``, a URL or the name of
+    one, with the address of the view in ``next``.
+
+    The data subject is ``request.user``, and an anonymous user has no consent. If
+    ``LGPD["SUBJECT_MODEL"]`` is another model, pass ``get_subject``, a sync function that takes
+    the request and returns the data subject, or ``None`` if there is none.
+
+    For a class-based view, decorate the result of ``as_view()``::
+
+        path("news/", consent.required("newsletter")(NewsView.as_view()))
+    """
+
+    def allowed(request: HttpRequest) -> bool:
+        _based_on_consent(purpose)
+        subject = (get_subject or _user)(request)
+        return subject is not None and has(subject, purpose)
+
+    def refuse(request: HttpRequest) -> HttpResponseRedirect:
+        if redirect_url is None:
+            raise PermissionDenied(f"Consent to {purpose!r} is required.")
+        return HttpResponseRedirect(_with_next(resolve_url(redirect_url), request))
+
+    def decorator(view: _View) -> _View:
+        if iscoroutinefunction(view):
+
+            @wraps(view)
+            async def async_wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+                # Both the user and the consent may need a query.
+                if await sync_to_async(allowed)(request):
+                    return await view(request, *args, **kwargs)
+                return refuse(request)
+
+            return cast(_View, async_wrapper)
+
+        @wraps(view)
+        def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+            if allowed(request):
+                return view(request, *args, **kwargs)
+            return refuse(request)
+
+        return cast(_View, wrapper)
+
+    return decorator
+
+
+def _based_on_consent(purpose: str) -> purposes.Definition:
+    definition = purposes.get(purpose)
+    if not definition.uses_consent:
+        raise ValueError(
+            f"{definition} is not based on consent: its basis is {definition.basis.value!r}."
+        )
+    return definition
+
+
+def _with_next(url: str, request: HttpRequest) -> str:
+    parts = urlsplit(url)
+    query = QueryDict(parts.query, mutable=True)
+    # Another site needs the full address to come back.
+    query["next"] = request.build_absolute_uri() if parts.netloc else request.get_full_path()
+    return urlunsplit(parts._replace(query=query.urlencode(safe="/")))
 
 
 def _write(
