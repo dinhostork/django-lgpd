@@ -9,14 +9,16 @@ from django.contrib.auth.models import User
 from django.core.checks import CheckMessage, run_checks
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from django.db import connection, models
+from django.db import DatabaseError, connection, models
+from django.db.migrations.loader import MigrationLoader
+from django.db.models import Max
 from django.test.utils import CaptureQueriesContext
 from pytest_django import Settings
 from school import anonymizers
 
-from django_lgpd import LegalBasis, SensitiveBasis, purposes
+from django_lgpd import LegalBasis, SensitiveBasis, audit, purposes
 from django_lgpd.checks import check_purposes
-from django_lgpd.models import Purpose
+from django_lgpd.models import AuditEvent, Purpose
 
 
 def register(key: str = "newsletter", **kwargs: Any) -> None:
@@ -319,6 +321,187 @@ def test_database_where_the_router_refuses_the_table(settings: Settings) -> None
     settings.DATABASE_ROUTERS = [NoPurposes()]
     register()
     purposes.sync(verbosity=0)
+    assert "newsletter" not in rows()
+
+
+# Audit events of the synchronisation
+
+
+def synced_events() -> list[dict[str, Any]]:
+    """Synchronise, and return the events it wrote."""
+    last = AuditEvent.objects.aggregate(last=Max("pk"))["last"] or 0
+    purposes.sync(verbosity=0)
+    events = AuditEvent.objects.filter(pk__gt=last)
+    return [
+        dict(row)
+        for row in events.values(
+            "action", "actor", "subject", "model", "object_id", "fields", "details"
+        )
+    ]
+
+
+SPECIAL_EDUCATION = {
+    "name": "Special education support",
+    "basis": "legal_obligation",
+    "sensitive_basis": "legal_obligation",
+    "fields": ["school.Student.disability"],
+    "active": True,
+}
+
+
+def event(action: str, key: str, old: object, new: object) -> dict[str, Any]:
+    return {
+        "action": action,
+        "actor": "",
+        "subject": "",
+        "model": "lgpd_django.Purpose",
+        "object_id": key,
+        "fields": [],
+        "details": {"old": old, "new": new},
+    }
+
+
+@pytest.mark.django_db
+def test_migrate_records_the_purposes_it_created() -> None:
+    # pytest-django ran migrate to create the test database.
+    created = AuditEvent.objects.filter(action="purpose.created", model="lgpd_django.Purpose")
+    assert sorted(created.values_list("object_id", flat=True)) == [
+        "account",
+        "enrollment",
+        "special-education",
+    ]
+    assert created.get(object_id="special-education").details == {
+        "old": None,
+        "new": SPECIAL_EDUCATION,
+    }
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("registry")
+def test_new_purpose_is_recorded() -> None:
+    register()
+    assert synced_events() == [
+        event(
+            "purpose.created",
+            "newsletter",
+            None,
+            {
+                "name": "Newsletter",
+                "basis": "consent",
+                "sensitive_basis": "",
+                "fields": ["auth.User.email"],
+                "active": True,
+            },
+        )
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("registry")
+def test_changed_purpose_is_recorded_with_old_and_new_values() -> None:
+    del purposes._registry["special-education"]
+    register(
+        "special-education",
+        name="Inclusion",
+        basis=LegalBasis.HEALTH_PROTECTION,
+        sensitive_basis=SensitiveBasis.HEALTH_PROTECTION,
+        fields=["school.Student.disability", "school.Student.cpf"],
+    )
+    assert synced_events() == [
+        event(
+            "purpose.changed",
+            "special-education",
+            SPECIAL_EDUCATION,
+            {
+                "name": "Inclusion",
+                "basis": "health_protection",
+                "sensitive_basis": "health_protection",
+                "fields": ["school.Student.cpf", "school.Student.disability"],
+                "active": True,
+            },
+        )
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("registry")
+def test_deactivated_and_reactivated_purpose_is_recorded() -> None:
+    definition = purposes._registry.pop("special-education")
+    inactive = {**SPECIAL_EDUCATION, "active": False}
+    assert synced_events() == [
+        event("purpose.deactivated", "special-education", SPECIAL_EDUCATION, inactive)
+    ]
+    assert synced_events() == []  # Already inactive.
+
+    purposes._registry["special-education"] = definition
+    assert synced_events() == [
+        event("purpose.reactivated", "special-education", inactive, SPECIAL_EDUCATION)
+    ]
+
+
+@pytest.mark.django_db
+def test_no_event_without_a_change() -> None:
+    assert synced_events() == []
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("registry")
+def test_migrate_writes_the_events() -> None:
+    register()
+    last = AuditEvent.objects.aggregate(last=Max("pk"))["last"]
+    call_command("migrate", verbosity=0)
+    assert list(AuditEvent.objects.filter(pk__gt=last).values_list("action", "object_id")) == [
+        ("purpose.created", "newsletter")
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("registry")
+def test_purpose_is_not_changed_if_its_event_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def fail_on_the_second(*args: Any, **kwargs: Any) -> None:
+        calls.append(args)
+        if len(calls) == 2:
+            raise DatabaseError("The audit event could not be written.")
+        audit.record(*args, **kwargs)
+
+    monkeypatch.setattr(audit, "record", fail_on_the_second)
+    register()
+    register("alumni", name="Alumni", basis=LegalBasis.LEGITIMATE_INTEREST)
+    del purposes._registry["special-education"]
+    before = rows()
+
+    with pytest.raises(DatabaseError):
+        purposes.sync(verbosity=0)
+
+    # The first purpose and its event were written before the failure, and are undone with it.
+    assert rows() == before
+    assert not AuditEvent.objects.filter(object_id__in=["newsletter", "alumni"]).exists()
+
+
+class NoAuditEvents:
+    def allow_migrate(self, db: str, app_label: str, **hints: Any) -> bool | None:
+        return False if hints.get("model_name") == "auditevent" else None
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("registry")
+def test_database_where_the_router_refuses_the_audit_events(settings: Settings) -> None:
+    settings.DATABASE_ROUTERS = [NoAuditEvents()]
+    register()
+    purposes.sync(verbosity=0)
+    assert "newsletter" not in rows()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("registry")
+def test_nothing_happens_before_the_audit_table_exists() -> None:
+    state = MigrationLoader(connection).project_state(
+        ("lgpd_django", "0002_purpose_sensitive_basis")
+    )
+    register()
+    purposes.sync(apps=state.apps, verbosity=0)
     assert "newsletter" not in rows()
 
 

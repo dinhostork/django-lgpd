@@ -20,3 +20,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The `SMALL_AGENT` key of the `LGPD` setting, `False` by default, for small agents under Res. CD/ANPD 2/2022. With `True`, `lgpd.W002` warns if sensitive fields are declared, because high-risk processing loses the doubled deadlines.
 - The `SUBJECT_MODEL` key of the `LGPD` setting, for projects where the data subject is not the user model.
 - The `LGPD` setting. Django does not start if it has an unknown key, and the error names the key.
+- The `AuditEvent` table, an append-only audit trail. Each event names the action, the actor, the data subject, the object and the fields, never the values of personal data. Changing or deleting an event through the ORM raises `django_lgpd.exceptions.AppendOnlyError`.
+- `migrate` writes an `AuditEvent` for each purpose it creates, changes, deactivates or reactivates, with the old and new values, in the same transaction.

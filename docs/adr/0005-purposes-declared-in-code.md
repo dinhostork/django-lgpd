@@ -53,7 +53,7 @@ purposes.register(
 * `migrate` creates a row for each new purpose, updates the rows that changed, and marks with `active=False` the purposes that are no longer registered. Rows are never deleted. A purpose that returns to the code is active again.
 * The values of `LegalBasis` are stored in the table: `consent`, `legal_obligation`, `public_policy`, `research`, `contract`, `legal_claims`, `vital_interest`, `health_protection`, `legitimate_interest` and `credit_protection`. The values of `SensitiveBasis` are `consent`, `legal_obligation`, `public_policy`, `research`, `exercise_of_rights`, `vital_interest`, `health_protection` and `fraud_prevention`, with an empty string when there is none. A value has the same name in both lists when the item means the same. Art. 11, II, d is `exercise_of_rights` and not `legal_claims`, because it also covers contracts. Changing a value needs a data migration.
 * Nothing happens on a database where a router refuses the table, or before the migration that creates it has run.
-* The table holds the current state of each purpose. Its earlier values are in the history of `lgpd.py` in version control.
+* The table holds the current state of each purpose. Each change writes an `AuditEvent` with the old and new values, in the same transaction (ADR 0007).
 
 System checks validate the purposes:
 
@@ -70,13 +70,13 @@ System checks validate the purposes:
 * Good, because `manage.py check` fails in CI when a field of a purpose is misspelt, and warns when a personal field has no purpose.
 * Good, because consent records and reports can refer to a purpose that has left the code.
 * Neutral, because a DPO who does not edit code depends on a developer to change a purpose.
-* Bad, because the table does not keep the earlier values of a purpose. Only the repository does.
+* Good, because the audit trail keeps the earlier values of each purpose from the first change after 0.1 is installed (ADR 0007). Earlier history is only in the repository.
 * Bad, because the table only changes on `migrate`. A deploy that skips `migrate` leaves it out of date, while the code already uses the new purposes.
 * Bad, because the package cannot tell whether the basis fits the processing. A purpose registered with the wrong basis passes every check.
 
 ### Confirmation
 
-Tests cover each registration error, both lists of bases, discovery through `lgpd.py`, creation, update, deactivation and reactivation on `migrate`, routers, and the three checks.
+Tests cover each registration error, both lists of bases, discovery through `lgpd.py`, creation, update, deactivation and reactivation on `migrate`, the audit event of each, routers, and the three checks.
 
 ## Pros and Cons of the Options
 
@@ -130,5 +130,5 @@ The law does not settle these points. The maintainer chose the defaults below on
 
 1. *Art. 7, § 4 waives consent for data made manifestly public by the data subject. Should it be a member of `LegalBasis`?* No. It is a paragraph that waives consent, not an item of the caput. A project that processes such data registers the purpose with one of the ten bases.
 2. *May a purpose rest on more than one basis?* Not in the package. When two bases apply, the project registers two purposes, each with its own fields.
-3. *Art. 9, § 2 requires informing the data subject before a purpose based on consent changes in a way that is not compatible with the original consent. What does the package do when such a purpose changes?* In 0.1, `migrate` updates the row, and the earlier values stay in the history of the repository. Telling whether the change is compatible, and informing the data subject, is up to the project.
+3. *Art. 9, § 2 requires informing the data subject before a purpose based on consent changes in a way that is not compatible with the original consent. What does the package do when such a purpose changes?* In 0.1, `migrate` updates the row and writes an `AuditEvent` with the old and new values (ADR 0007). Telling whether the change is compatible, and informing the data subject, is up to the project.
 4. *Art. 11 says that sensitive data "somente poderá" be processed under its own items. Does a purpose that uses only sensitive fields still need a basis from art. 7?* The package requires `basis` on every purpose in 0.1, so that the registration stays the same for all purposes. For such a purpose, the project chooses the item of art. 7 that matches its item of art. 11. Making `basis` optional later would not break any project.
